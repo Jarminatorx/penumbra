@@ -77,9 +77,9 @@
         "steps": [
           {
             "title": "Global light casts no shadow",
-            "did": "Opened a scene lit by Foundry's global light alone, with a wall and a pillar in it, both drawn in outline. The Player POV token stands in line with the wall. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
-            "look": "The floor on both sides of the wall and round the pillar.",
-            "pass": "The floor is equally bright everywhere that token sees, on both sides of the wall. The one black wedge, behind the pillar, is hard-edged: what the Player POV token cannot see.",
+            "conditions": "Foundry's global light is the only light, a wall and a pillar are drawn in outline, and the Player POV token stands in line with the wall. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
+            "expect": "The floor is equally bright on both sides of the wall and round the pillar, everywhere the token sees.",
+            "pass": "The floor is even, and the one black wedge, behind the pillar, is hard-edged: what the Player POV token cannot see.",
             "fail": "One side is darker, or a soft or grey shadow leaves the wall or the pillar.",
             "setup": [
               {
@@ -110,9 +110,9 @@
           },
           {
             "title": "Nothing failed under global light",
-            "did": "Left the scene as it was.",
+            "conditions": "Foundry's global light is the only light.",
             "you": "Press the button.",
-            "look": "The line under the button.",
+            "expect": "Penumbra's count reads “0 failures”.",
             "pass": "It reads “0 failures”.",
             "fail": "It lists one or more failures.",
             "setup": [

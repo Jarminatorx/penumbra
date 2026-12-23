@@ -16,5 +16,24 @@ function startNewest() {
   shared().running = newest.start();
 }
 
+/** Keep the panel off the canvas until the page reloads. */
+export function silencePanel() {
+  shared().held = (shared().held ?? 0) + 1;
+}
+
+/** Keep the panel from following the canvas during `work`, which changes scenes one after another; it looks once at the end. */
+export async function holdPanel(work) {
+  const state = shared();
+  silencePanel();
+  try {
+    return await work();
+  } finally {
+    state.held -= 1;
+    await state.running.sync();
+  }
+}
+
+export const panelHeld = () => shared().held > 0;
+
 /** The copy that runs, whichever module it came from: `{ browse, tests, openTest }`. */
 export const running = () => shared().running;

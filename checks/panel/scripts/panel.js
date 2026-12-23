@@ -1,11 +1,11 @@
 import { redraw } from "./redraw.js";
-import { FLAG, answerOf, checksOf, entriesOf, needsRunTest, shortName, shown, stateRows, tally, testOf, testScenes } from "./steps.js";
+import { FLAG, NOTES, answerOf, checksOf, conditionsOf, entriesOf, noteFor, noteOf, plays, shortName, shown, stateRows, tally, testOf, testScenes } from "./steps.js";
 import { keptSettings, needsReload, perform, putSettingsBack, setUp, switchForReload } from "./actions.js";
 import { viewScene } from "./build.js";
 import { tests, viewTest } from "./browse.js";
-import { offer, running } from "./copies.js";
+import { offer, running, panelHeld } from "./copies.js";
 import { VERSION } from "./version.js";
-import { checkState, report, reports } from "./report.js";
+import { checkState, report, reportText, reports } from "./report.js";
 
 export { report, reports };
 
@@ -26,24 +26,25 @@ const button = (label, onClick, { disabled = false, className = "" } = {}) => {
   return b;
 };
 
+/** A check in a list: its letter, its title and, on the right, its answer. */
 function entryRow(app, entry) {
   const answer = answerOf(entry);
-  const show = el("button", { type: "button", className: "gt-show", textContent: entry.step.title, title: L("Show") });
-  show.addEventListener("click", () => app.show(entry));
-  const row = el("li", { className: `gt-item ${answer ?? ""}` }, [
-    el("span", { className: "gt-mark", textContent: GLYPH[answer] ?? entry.label, title: L(VERDICT[answer] ?? "Unanswered") }), show,
+  const show = el("button", { type: "button", className: "gt-show", title: L("Show") }, [
+    el("span", { className: "gt-number", textContent: `${entry.label.at(-1)}.` }),
+    el("span", { textContent: entry.step.title }),
+    el("span", { className: "gt-mark", textContent: GLYPH[answer] ?? "", title: L(VERDICT[answer] ?? "Unanswered") }),
   ]);
+  show.addEventListener("click", () => app.show(entry));
+  const row = el("li", { className: `gt-item ${answer ?? ""}` }, [show]);
   row.classList.toggle("current", app.isAt(entry));
   return row;
 }
 
-function introCard(app) {
-  return keyed(`${canvas.scene?.id} start`, el("div", { className: "gt-card" }, [
-    el("h3", { textContent: L("IntroTitle") }),
-    el("ol", { className: "gt-how" }, ["Intro1", "Intro2", "Intro3"].map(key => el("li", { textContent: L(key) }))),
-    button("Start", () => app.show(app.entries.find(e => e.scene === canvas.scene)), { className: "gt-go" }),
-  ]));
-}
+/** The test's checks under their scenes: the scene has the number and each check its letter. */
+const checkSections = (app, row) => app.scenes.map((scene, i) => el("section", {}, [
+  el("h4", { className: "gt-scene" }, [el("span", { className: "gt-number", textContent: i + 1 }), el("span", { textContent: scene.name })]),
+  el("ul", {}, app.entries.filter(e => e.scene === scene).map(row)),
+]));
 
 const AsyncFunction = (async () => {}).constructor;
 
@@ -58,92 +59,256 @@ async function runCommand({ scene, index }, i, command) {
   await scene.update({ [`flags.${FLAG}.checks.outputs.${index}.${i}`]: { label: command.label, output } });
 }
 
-function commands(entry) {
+const commandButtons = entry => (entry.step.run ?? []).map((command, i) => {
+  const run = el("button", { type: "button", className: "gt-run", textContent: command.label });
+  run.addEventListener("click", () => runCommand(entry, i, command));
+  return run;
+});
+
+/** What each command printed, under its name. */
+function outputs(entry) {
   const kept = checksOf(entry.scene).outputs?.[entry.index];
-  return (entry.step.run ?? []).map((command, i) => {
-    const run = el("button", { type: "button", className: "gt-run", textContent: command.label });
-    run.addEventListener("click", () => runCommand(entry, i, command));
-    return el("div", { className: "gt-command" }, [
-      run,
-      el("pre", { className: "gt-output", textContent: kept?.[i]?.output ?? "", hidden: !kept?.[i] }),
-      el("details", {}, [el("summary", { textContent: L("Code") }), el("code", { className: "gt-code", textContent: command.js })]),
-    ]);
-  });
+  return (entry.step.run ?? []).map((command, i) => el("div", { className: "gt-printed", hidden: !kept?.[i] }, [
+    el("div", { className: "gt-printed-by", textContent: command.label }),
+    el("pre", { className: "gt-output", textContent: kept?.[i]?.output ?? "" }),
+  ]));
 }
 
 /** A check's own buttons: each does its actions, and one with a `back` then offers the way back. */
-function presses(app, entry) {
-  const buttons = (entry.step.press ?? []).map((press, i) => {
-    const side = () => (app.pressed.has(i) ? press.back : press);
-    const b = el("button", { type: "button", className: "gt-press", textContent: side().label });
-    b.addEventListener("click", () => app.press(entry, i, side().actions, Boolean(press.back) && !app.pressed.has(i)));
-    return b;
+const pressButtons = (app, entry) => (entry.step.press ?? []).map((press, i) => {
+  const flipped = app.pressed.has(i);
+  // Both labels take up room, so the button keeps its width and its neighbours their place.
+  const b = el("button", { type: "button", className: "gt-press" }, [press, press.back].filter(Boolean).map(side =>
+    el("span", { textContent: side.label, className: (side === press.back) === flipped ? "" : "gt-unseen" })));
+  b.addEventListener("click", () => {
+    const back = app.pressed.has(i);
+    app.press(entry, i, (back ? press.back : press).actions, Boolean(press.back) && !back);
   });
-  return buttons.length ? [el("div", { className: "gt-presses" }, buttons)] : [];
-}
-
-const said = (label, text, className = "") => (text
-  ? [el("div", { className: `gt-label ${className}`, textContent: L(label) }), el("p", { textContent: text })] : []);
+  return b;
+});
 
 function verdict(app, entry, value) {
   const b = button(VERDICT[value], async () => {
     const answered = answerOf(entry) === value;
     await entry.scene.update({ [`flags.${FLAG}.checks.results.${entry.index}`]: answered ? null : value });
     const next = app.entries[app.place + 1];
-    if (!answered && next) await app.show(next);
+    if (answered) return;
+    if (next) await app.show(next);
+    else await app.showTest();
   }, { className: `gt-verdict ${value}` });
   b.classList.toggle("active", answerOf(entry) === value);
   return b;
 }
 
-function noteField({ scene, index }) {
-  const field = el("textarea", { className: "gt-note", value: checksOf(scene).notes?.[index] ?? "", placeholder: L("Notes"), rows: 2 });
-  field.addEventListener("change", () => scene.update({ [`flags.${FLAG}.checks.notes.${index}`]: field.value }));
+function noteField(entry) {
+  const { scene, index } = entry;
+  const answer = answerOf(entry);
+  const field = el("textarea", { className: "gt-note", value: noteOf(entry) ?? "", ariaLabel: L("Notes"), rows: 2 });
+  field.addEventListener("change", () => scene.update({ [`flags.${FLAG}.checks.${NOTES[answer]}.${index}`]: field.value }));
   return field;
 }
 
-function currentCard(app) {
-  const entry = app.entries[app.place];
-  if (!entry) return introCard(app);
-  const { step } = entry;
-  return keyed(`${entry.scene.id} ${entry.index}`, el("div", { className: "gt-card" }, [
-    el("div", { className: "gt-where", textContent: `${L("Check")} ${entry.label} · ${entry.scene.name}` }),
-    el("h3", { textContent: step.title }),
-    ...said("Did", step.did),
-    ...(needsRunTest(step) ? [button("Again", () => app.show(entry), { className: "gt-again" })] : []),
-    ...said("You", step.you),
-    ...presses(app, entry),
-    ...commands(entry),
-    ...said("Look", step.look),
-    ...said("PassIf", step.pass, "pass"),
-    ...said("FailIf", step.fail, "fail"),
-    el("div", { className: "gt-verdicts" }, [verdict(app, entry, "pass"), verdict(app, entry, "fail")]),
+/** An answered check's note, there once it has text or a "with note" button asks for it. */
+function noteBox(app, entry) {
+  const answer = answerOf(entry);
+  if (!answer || !(app.noteOpen || noteOf(entry))) return [];
+  const next = () => app.entries[app.place + 1];
+  return [keyed(answer, el("div", { className: "gt-note-box" }, [
     noteField(entry),
+    next() ? button("NextCheck", () => app.show(next()), { className: "gt-small" }) : button("SeeResults", () => app.showTest(), { className: "gt-small" }),
+  ]))];
+}
+
+/** Answer a check and open its note, begun with `opening` when there is one. */
+async function answerAndNote(app, entry, answer, opening = "") {
+  const { scene, index } = entry;
+  // The field holds what was typed last; the scene may not have it yet.
+  const field = answerOf(entry) === answer ? app.element.querySelector(".gt-note") : null;
+  const written = field?.value ?? noteFor(entry, answer) ?? "";
+  const note = written.startsWith(opening) ? written : `${opening} ${written}`;
+  await scene.update({ [`flags.${FLAG}.checks`]: { results: { [index]: answer }, [NOTES[answer]]: { [index]: note } } });
+  await app.openNote();
+}
+
+/** An answer's two buttons: one goes straight on, the other waits for a note. */
+const answerButtons = (app, entry, answer) => el("div", { className: "gt-answer" }, [
+  verdict(app, entry, answer),
+  button(`${VERDICT[answer]}Note`, () => answerAndNote(app, entry, answer), { className: `gt-with-note ${answer}` }),
+]);
+
+/** One part of a check: an icon and a sentence, then a row of buttons that stays put, then what they print. */
+const part = ({ icon, name, text, beside = [], buttons = [], printed = [] }) => el("section", { className: "gt-part" }, [
+  el("i", { className: `gt-icon fa-solid ${icon}`, title: name }),
+  el("p", { className: "gt-line", textContent: text }),
+  ...beside,
+  ...(buttons.length ? [el("div", { className: "gt-buttons" }, buttons)] : []),
+  ...printed,
+]);
+
+function parts(app, entry) {
+  const { step } = entry;
+  const again = plays(checksOf(entry.scene).baseline, step) ? [button("Again", () => app.show(entry), { className: "gt-small" })] : [];
+  const buttons = [...pressButtons(app, entry), ...commandButtons(entry)];
+  const act = part({ icon: "fa-hand-pointer", name: L("You"), text: step.you ?? L("You"), buttons, printed: outputs(entry) });
+  // A test from before 0.11.0 has no `expect` and names the place to look.
+  const see = part({ icon: "fa-eye", name: L("Expected"), text: step.expect ?? step.look, beside: again });
+  return [...(step.you || buttons.length ? [act] : []), see];
+}
+
+/** The test's page: every check with its answer. A title goes to its check, and a check's comment opens under it. */
+function testCard(app) {
+  const { entries } = app;
+  const comments = () => [...(app.element?.querySelectorAll(".gt-comment") ?? [])];
+  const label = () => (comments().length && comments().every(d => d.open) ? "CollapseComments" : "ExpandComments");
+  const all = button(label(), () => {
+    const open = comments().some(d => !d.open);
+    for (const comment of comments()) comment.open = open;
+  }, { className: "gt-small" });
+
+  const row = entry => {
+    const node = entryRow(app, entry);
+    const note = noteOf(entry);
+    if (!note) return node;
+    const comment = el("details", { className: "gt-comment" }, [el("summary", { textContent: L("Comment") }), el("p", { textContent: note })]);
+    comment.addEventListener("toggle", () => { all.textContent = L(label()); });
+    node.append(comment);
+    return node;
+  };
+  return keyed("test", el("div", { className: "gt-card gt-results" }, [
+    el("div", { className: "gt-summary" }, [
+      el("div", { className: "gt-counts", textContent: countsOf(entries) }), ...(entries.some(noteOf) ? [all] : []),
+    ]),
+    ...checkSections(app, row),
   ]));
 }
 
-function bar(app) {
-  const { entries, place } = app;
-  const count = tally(entries);
-  const arrow = (label, glyph, by) => {
+const fullTitle = ({ label, step }) => `${label} · ${step.title}`;
+
+function checkCard(app, entry) {
+  const card = keyed(`${entry.scene.id} ${entry.index}`, el("div", { className: "gt-card" }, [
+    ...parts(app, entry),
+    ...noteBox(app, entry),
+  ]));
+  // The recorder reads this to tell which check is on show.
+  card.dataset.check = fullTitle(entry);
+  return card;
+}
+
+const criterion = (label, text, value) => el("div", { className: `gt-criterion ${value}` }, [
+  el("div", { className: "gt-label", textContent: L(label) }), el("p", { textContent: text }),
+]);
+
+/** The foot of the test's page: the next check to answer, and the results once there are some. */
+function testDock(app) {
+  const { done, total } = tally(app.entries);
+  const open = () => app.entries.filter(e => !answerOf(e));
+  const go = () => app.show(open().find(e => e.scene === canvas.scene) ?? open()[0]);
+  return keyed(`${done > 0} ${done < total}`, el("div", { className: "gt-dock gt-test-dock" }, [
+    ...(done > 0 ? [
+      button("Copy", () => copyReport(app.test), { className: done < total ? "gt-copy" : "gt-copy gt-go" }),
+      button("Export", () => exportReport(app.test), { className: "gt-export" }),
+    ] : []),
+    ...(done < total ? [button(done ? "Continue" : "Start", go, { className: "gt-go" })] : []),
+  ]));
+}
+
+/** The check's initial conditions: the footer's first row, a drawer that slides up over the card. */
+function conditions(app, entry) {
+  const drawer = el("details", { className: "gt-drawer" }, [
+    el("summary", { textContent: L("State") }),
+    el("p", { textContent: conditionsOf(entry.step) }),
+    button("ConditionsWrong", () => {
+      drawer.open = false;
+      return answerAndNote(app, entry, "fail", L("ConditionsNote"));
+    }, { className: "gt-small gt-wrong" }),
+  ]);
+  return el("div", { className: "gt-drawer-slot" }, [drawer]);
+}
+
+/** The foot of a check, always in view: when to fail and when to pass, each over its button. */
+function checkDock(app, entry) {
+  const { pass, fail } = entry.step;
+  return keyed(`${entry.scene.id} ${entry.index}`, el("div", { className: "gt-dock" }, [
+    conditions(app, entry),
+    el("div", { className: "gt-criteria" }, [criterion("FailIf", fail, "fail"), criterion("PassIf", pass, "pass")]),
+    el("div", { className: "gt-verdicts" }, [answerButtons(app, entry, "fail"), answerButtons(app, entry, "pass")]),
+  ]));
+}
+
+function segment(app, entry) {
+  const answer = answerOf(entry);
+  const name = `${fullTitle(entry)} (${L(VERDICT[answer] ?? "Unanswered")})`;
+  const b = el("button", { type: "button", className: `gt-segment ${answer ?? ""}`, textContent: entry.label.at(-1), title: name, ariaLabel: name });
+  b.classList.toggle("current", app.isAt(entry));
+  b.addEventListener("click", () => app.show(entry));
+  return b;
+}
+
+/** The checks of the scene on show. */
+const strip = (app, { scene }) => keyed(scene.id, el("div", { className: "gt-strip" },
+  app.entries.filter(e => e.scene === scene).map(e => segment(app, e))));
+
+/** "3 passed, 1 failed", without the counts that are zero. */
+function countsOf(entries) {
+  const { total, done, failed } = tally(entries);
+  return [["CountPass", done - failed], ["CountFail", failed], ["CountLeft", total - done]].filter(([, count]) => count)
+    .map(([key, count]) => game.i18n.format(`GUIDED_TEST.${key}`, { count })).join(", ");
+}
+
+const menuRow = (icon, label, current, onClick) => {
+  const show = el("button", { type: "button", className: "gt-show gt-page" }, [el("i", { className: `fa-solid ${icon}` }), el("span", { textContent: label })]);
+  show.addEventListener("click", onClick);
+  const row = el("li", { className: "gt-item" }, [show]);
+  row.classList.toggle("current", current);
+  return row;
+};
+
+/** Where the person can go from here: another test from the library; from a test the library, each check and the results. */
+function menu(app) {
+  const { page } = app;
+  if (page === "library") return keyed(app.tests?.length, el("nav", { className: "gt-menu", hidden: !app.menuOpen }, testList(app)));
+  const row = entry => {
+    const node = entryRow(app, entry);
+    node.classList.toggle("current", page === "check" && app.isAt(entry));
+    return node;
+  };
+  return el("nav", { className: "gt-menu", hidden: !app.menuOpen }, [
+    el("ul", {}, [menuRow("fa-book", L("Browser"), false, () => app.browse())]),
+    ...checkSections(app, row),
+    el("ul", {}, [menuRow("fa-flag-checkered", L("Results"), page === "test", () => app.showTest())]),
+  ]);
+}
+
+/** The top of every page: where the person is, and the menu. */
+function heading(app, title, { where, extra = [] } = {}) {
+  const picker = el("button", { type: "button", className: "gt-picker", title: L("Menu"), ariaLabel: L("Menu"), ariaExpanded: String(app.menuOpen) }, [
+    el("i", { className: "fa-solid fa-bars" }),
+  ]);
+  picker.addEventListener("click", () => app.toggleMenu());
+  const scrim = el("div", { className: "gt-scrim", hidden: !app.menuOpen });
+  scrim.addEventListener("click", () => app.toggleMenu());
+  for (const control of extra) control.inert = app.menuOpen;
+  return el("header", { className: "gt-heading" }, [
+    el("div", { className: "gt-title" }, [...(where ? [el("div", { className: "gt-where", textContent: where })] : []), el("h2", { textContent: title })]),
+    ...extra,
+    picker, scrim, menu(app),
+  ]);
+}
+
+/** Back and next, around the checks of the scene on show. */
+function steps(app, entry) {
+  const arrow = (label, glyph, by, className) => {
     const to = () => app.entries[app.place + by];
-    const b = el("button", { type: "button", className: "gt-arrow", textContent: glyph, title: L(label), ariaLabel: L(label), disabled: !to() });
+    const b = el("button", { type: "button", className: `gt-arrow ${className}`, textContent: glyph, title: L(label), ariaLabel: L(label), disabled: !to() });
     b.addEventListener("click", () => app.show(to()));
     return b;
   };
-  const current = entries[place];
-  const picker = el("button", { type: "button", className: "gt-picker", ariaExpanded: String(app.listOpen) }, [
-    el("span", { className: "gt-picked", textContent: current ? `${current.label} · ${current.step.title}` : L("Choose") }),
-    el("span", { className: "gt-count", textContent: game.i18n.format(`GUIDED_TEST.${count.failed ? "CountFailed" : "Count"}`, count) }),
-    el("span", { className: "gt-caret", textContent: "▾" }),
-  ]);
-  picker.addEventListener("click", () => { app.listOpen = !app.listOpen; app.browsing = false; app.render(); });
-  return el("header", { className: "gt-bar" }, [arrow("Previous", "‹", -1), picker, arrow("Next", "›", 1)]);
+  return el("div", { className: "gt-steps" }, [arrow("Previous", "‹", -1, "gt-previous"), strip(app, entry), arrow("Next", "›", 1, "gt-next")]);
 }
 
 function testRow(app, entry) {
   const checks = entriesOf(entry.scenes);
-  const count = game.i18n.format("GUIDED_TEST.Checks", { count: checks.length });
+  const count = game.i18n.format(`GUIDED_TEST.${checks.length === 1 ? "OneCheck" : "Checks"}`, { count: checks.length });
   const open = el("button", { type: "button", className: "gt-test" }, [
     el("span", { textContent: shortName(entry) }),
     el("span", { className: "gt-count", textContent: entry.inWorld ? count : `${count} · ${L("Imports")}` }),
@@ -163,44 +328,17 @@ function testList(app) {
   ]));
 }
 
-function checkList(app) {
-  const { entries } = app;
-  return app.scenes.map((scene, i) => el("section", {}, [
-    el("h4", { textContent: `${i + 1} · ${scene.name}` }),
-    el("ul", {}, entries.filter(e => e.scene === scene).map(e => entryRow(app, e))),
-  ]));
-}
-
-function list(app) {
-  const turn = button(app.browsing ? "ThisTest" : "OtherTests", () => app.browse(!app.browsing), { className: "gt-turn" });
-  const node = el("div", { className: "gt-list" }, [turn, ...(app.browsing ? testList(app) : checkList(app))]);
-  node.classList.toggle("open", app.listOpen);
-  return keyed(`${app.browsing} ${app.tests?.length}`, node);
-}
-
 const rowsOf = scene => stateRows(checkState(checksOf(scene).report))
   .map(([k, v]) => el("div", { className: "gt-row" }, [el("span", { textContent: k }), el("b", { textContent: v })]));
 
-function foot(app) {
-  const [first] = app.scenes;
-  const state = el("div", { className: "gt-state" }, rowsOf(first));
-  return el("footer", { className: "gt-report" }, [
-    el("div", { className: "gt-nav" }, [
-      button("Copy", async () => {
-        await game.clipboard.copyPlainText(JSON.stringify(report(app.test)));
-        ui.notifications.info(L("Copied"));
-      }),
-      button("Reset", () => app.reset()),
-    ]),
-    el("details", {}, [el("summary", { textContent: L("State") }), state, button("Refresh", () => state.replaceChildren(...rowsOf(first)))]),
-  ]);
+async function copyReport(test) {
+  await game.clipboard.copyPlainText(reportText(test));
+  ui.notifications.info(L("Copied"));
 }
 
-function browserBody(app) {
-  return el("div", { className: "gt-panel" }, [el("div", { className: "gt-main gt-browser" }, [
-    el("p", { textContent: L("BrowseIntro") }), ...testList(app),
-  ])]);
-}
+const exportReport = test => foundry.utils.saveDataToFile(reportText(test), "application/json", `${test.slugify({ strict: true }) || FLAG}-results.json`);
+
+const systemInfo = app => el("details", { className: "gt-fold" }, [el("summary", { textContent: L("System") }), ...rowsOf(app.scenes[0])]);
 
 /** Name what an element was made for: a redraw replaces it, listeners and all, once that changes. */
 function keyed(key, node) {
@@ -208,13 +346,55 @@ function keyed(key, node) {
   return node;
 }
 
+function helpButton(app) {
+  const help = el("button", { type: "button", className: "gt-help", ariaExpanded: String(app.helpOpen) }, [
+    el("i", { className: "fa-solid fa-circle-question" }), el("span", { textContent: L("Help") }),
+  ]);
+  help.addEventListener("click", () => { app.helpOpen = !app.helpOpen; app.render(); });
+  return help;
+}
+
+const helpText = () => el("section", { className: "gt-how" }, [
+  el("h3", { textContent: L("IntroTitle") }),
+  el("ol", {}, ["Intro1", "Intro2", "Intro3"].map(key => el("li", { textContent: L(key) }))),
+]);
+
+const PAGES = {
+  library: app => [
+    heading(app, L("Browser"), { extra: [helpButton(app)] }),
+    keyed(app.tests?.length, el("div", { className: "gt-main gt-browser" }, [
+      ...(app.helpOpen ? [helpText()] : []), el("p", { textContent: L("BrowseIntro") }), ...testList(app),
+    ])),
+  ],
+  test: app => [
+    heading(app, L("Results"), { where: app.test }),
+    el("div", { className: "gt-main" }, [testCard(app), systemInfo(app)]),
+    testDock(app),
+  ],
+  check: app => {
+    const entry = app.entries[app.place];
+    return [
+      heading(app, entry.step.title, { where: `${entry.label}. ${entry.scene.name}` }),
+      steps(app, entry),
+      el("div", { className: "gt-main" }, [checkCard(app, entry)]),
+      checkDock(app, entry),
+    ];
+  },
+};
+
 function panelBody(app) {
-  if (!app.test) return browserBody(app);
-  return keyed(app.scenes.map(s => s.id).join(" "), el("div", { className: "gt-panel" }, [
-    bar(app),
-    list(app),
-    el("div", { className: "gt-main" }, [currentCard(app), foot(app)]),
-  ]));
+  const { page } = app;
+  const [top, ...rest] = PAGES[page](app);
+  // The menu holds the panel as a dialog does: nothing under it takes a click or the focus.
+  for (const part of rest) part.inert = app.menuOpen;
+  const node = el("div", { className: "gt-panel" }, [top, ...rest]);
+  node.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !app.menuOpen) return;
+    // Foundry would fold the window too.
+    event.stopPropagation();
+    app.toggleMenu();
+  });
+  return keyed([page, ...(app.test ? app.scenes.map(s => s.id) : [])].join(" "), node);
 }
 
 const RESUME = `${FLAG}.resume`;
@@ -240,7 +420,7 @@ function panelClass() {
       id: FLAG,
       classes: [FLAG],
       window: { title: "GUIDED_TEST.Title", resizable: true },
-      position: { width: 460, height: 620, top: 80, left: 120 },
+      position: { width: 520, height: 740, top: 80, left: 120 },
     };
 
     // The check on show, by its scene's key: a scene built again keeps its key and changes its id.
@@ -248,14 +428,19 @@ function panelClass() {
 
     busy = false;
 
-    listOpen = false;
+    // The page asked for: "library", "test" or "check".
+    asked = "test";
 
-    // Whether the list shows every test instead of this one's checks, and the tests once they are read.
-    browsing = false;
+    helpOpen = false;
 
+    menuOpen = false;
+
+    // Every module's tests, once they are read.
     tests = null;
 
     leaving = false;
+
+    noteOpen = false;
 
     // The check's buttons that now offer their way back, by place.
     pressed = new Set();
@@ -266,7 +451,13 @@ function panelClass() {
     }
 
     get title() {
-      return this.test ?? L("Browser");
+      return this.page === "library" ? L("Title") : this.test;
+    }
+
+    /** The page on show. A panel without a test has only the library, and a check that is gone gives way to its test. */
+    get page() {
+      if (!this.test) return "library";
+      return this.asked === "check" && this.place < 0 ? "test" : this.asked;
     }
 
     get scenes() {
@@ -289,7 +480,7 @@ function panelClass() {
     /** Hold the panel while `work` changes the scene, and say so when it fails. */
     async working(work) {
       this.busy = true;
-      this.listOpen = false;
+      this.menuOpen = false;
       await this.render();
       try {
         await work();
@@ -298,12 +489,21 @@ function panelClass() {
         ui.notifications.error(`${L("ShowFailed")} ${err.message}`);
       }
       this.busy = false;
+      // `arrived` ignores a scene the GM opens during the work. A page about to reload is on its way to the check's scene.
+      if (!sessionStorage.getItem(RESUME)) this.forgetOther();
       await this.render();
+    }
+
+    /** Drop the check on show when the canvas holds another scene: it no longer describes what the GM sees. */
+    forgetOther() {
+      if (this.at?.key !== checksOf(canvas.scene)?.key) this.at = null;
     }
 
     async show({ scene, key, index }) {
       this.at = { key, index };
       this.pressed = new Set();
+      this.noteOpen = false;
+      this.asked = "check";
       await this.working(async () => {
         if (needsReload(scene, index)) {
           await switchForReload(scene, index);
@@ -316,6 +516,36 @@ function panelClass() {
       });
     }
 
+    /** Go straight to the first check of the scene in view, in a test without answers. A check that reloads the page waits for Start. */
+    async begin() {
+      const { entries } = this;
+      const first = entries.find(e => e.scene === canvas.scene);
+      if (this.busy || !first || entries.some(answerOf) || needsReload(first.scene, first.index)) return;
+      await this.show(first);
+    }
+
+    async showTest() {
+      Object.assign(this, { asked: "test", noteOpen: false, menuOpen: false });
+      await this.render();
+      this.element.querySelector(".gt-results .gt-item.current")?.scrollIntoView({ block: "nearest" });
+    }
+
+    async toggleMenu() {
+      this.menuOpen = !this.menuOpen;
+      await this.render();
+      this.element.querySelector(this.menuOpen ? ".gt-menu :is(.current .gt-show, .gt-test.current)" : ".gt-picker")?.focus();
+    }
+
+    async openNote() {
+      this.noteOpen = true;
+      await this.render();
+      const box = this.element.querySelector(".gt-note-box");
+      const field = box.querySelector("textarea");
+      field.focus();
+      field.setSelectionRange(field.value.length, field.value.length);
+      box.scrollIntoView({ block: "nearest" });
+    }
+
     async press({ scene }, i, actions, flips) {
       if (this.busy) return;
       await this.working(async () => {
@@ -325,33 +555,44 @@ function panelClass() {
       });
     }
 
-    /** Show the tests of every module, or go back to this test's checks. */
-    async browse(browsing = true) {
-      Object.assign(this, { browsing, listOpen: true, tests: null });
+    /** Show the tests of every module. */
+    async browse() {
+      Object.assign(this, { asked: "library", noteOpen: false, menuOpen: false, tests: null });
       await this.render();
-      if (!browsing) return;
       this.tests = await tests();
       await this.render();
     }
 
     async openTest(entry) {
-      if (entry.test === this.test) return this.browse(false);
+      if (entry.test === this.test) return this.showTest();
       return this.working(() => viewTest(entry));
     }
 
     async reset() {
       this.at = null;
+      this.asked = "test";
       await this.working(async () => {
         await setUp(canvas.scene, null);
         await restoreSettings();
       });
     }
 
-    /** The GM opened another of the test's scenes by hand: the check on show no longer describes the canvas. */
+    /** The GM opened another of the test's scenes by hand. */
     async arrived() {
       if (this.busy) return;
-      if (this.at?.key !== checksOf(canvas.scene).key) this.at = null;
+      this.forgetOther();
       await this.render();
+    }
+
+    _getHeaderControls() {
+      const controls = super._getHeaderControls();
+      if (!this.test) return controls;
+      return [
+        { icon: "fa-solid fa-copy", label: "GUIDED_TEST.Copy", onClick: () => copyReport(this.test) },
+        { icon: "fa-solid fa-file-export", label: "GUIDED_TEST.Export", onClick: () => exportReport(this.test) },
+        { icon: "fa-solid fa-rotate-left", label: "GUIDED_TEST.Reset", onClick: () => this.reset() },
+        ...controls,
+      ];
     }
 
     async _renderHTML() {
@@ -359,6 +600,12 @@ function panelClass() {
       // No style shows this: it tells the recorder and e2e specs when the scene is set up.
       body.classList.toggle("gt-busy", this.busy);
       return body;
+    }
+
+    // Foundry writes the title once, when it makes the frame.
+    async _onRender(context, options) {
+      await super._onRender(context, options);
+      this.window.title.textContent = this.title;
     }
 
     async _renderFrame(options) {
@@ -417,23 +664,32 @@ async function resume() {
     return false;
   }
   await openPanel(saved.test);
-  if (saved.index === null) await viewScene(entry.scene);
-  else await panel.show(entry);
+  if (saved.index === null) {
+    await viewScene(entry.scene);
+    await panel.begin();
+  } else {
+    await panel.show(entry);
+  }
   return true;
 }
 
 async function sync() {
-  if (!game.user.isGM || await resume()) return;
+  if (!game.user.isGM || panelHeld() || await resume()) return;
   const test = testOf(canvas.scene);
   const kept = keptSettings();
   // The reload would land on the active scene: this keeps the test that was chosen.
-  if (kept && kept.test !== test && await restoreSettings() && test) sessionStorage.setItem(RESUME, JSON.stringify({ test, key: checksOf(canvas.scene).key, index: null }));
+  const restoring = kept && kept.test !== test && await restoreSettings();
+  if (restoring && test) sessionStorage.setItem(RESUME, JSON.stringify({ test, key: checksOf(canvas.scene).key, index: null }));
   if (!test) {
     if (panel?.test) await closePanel();
     return;
   }
-  if (panel?.test === test) await panel.arrived();
-  else await openPanel(test);
+  if (panel?.test === test) {
+    await panel.arrived();
+    return;
+  }
+  await openPanel(test);
+  if (!restoring) await panel.begin();
 }
 
 async function onSceneChange(scene) {
@@ -484,7 +740,7 @@ function start() {
     // While a first scene is still loading, canvasReady does this.
     if (canvas.ready || !game.scenes.viewed) sync();
   });
-  return { browse, tests, openTest };
+  return { browse, tests, openTest, sync };
 }
 
 /** The settings window opens a menu by rendering its class. */

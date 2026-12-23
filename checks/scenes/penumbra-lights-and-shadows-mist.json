@@ -94,10 +94,10 @@
         "steps": [
           {
             "title": "The shadow has a soft edge",
-            "did": "Opened a scene with one lamp and one pillar. The mist is off. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
+            "conditions": "One lamp lights one pillar. Its soft shadows are on and its mist is off. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
             "you": "Look, then press Turn the lamp's soft shadows off to compare.",
-            "look": "The pillar's soft shadow, running down and to the right. The hard wedge running up and to the left is what the Player POV token cannot see.",
-            "pass": "The shadow's two sides are blurred, and the blur gets wider further from the pillar.",
+            "expect": "The pillar's shadow, running down and to the right, has two blurred sides, and the blur gets wider further from the pillar.",
+            "pass": "Both sides are blurred, and the blur widens with distance.",
             "fail": "Either side is an evenly soft line (the 8-pixel Foundry blur), or the blur is as wide at the pillar as at the far end.",
             "setup": [
               {
@@ -182,10 +182,10 @@
           },
           {
             "title": "Mist fades out across the soft edge",
-            "did": "Switched the lamp's mist on: a drifting pale-blue haze.",
+            "conditions": "The lamp's soft shadows are on, and so is its mist: a drifting pale-blue haze.",
             "you": "Look, then press Turn the mist off to compare.",
-            "look": "The same shadow, from its blurred side to its dark middle.",
-            "pass": "The blue haze thins out across the blurred side, and the dark middle has none.",
+            "expect": "The blue haze thins out across the blurred side of the pillar's shadow, and the shadow's dark middle has none.",
+            "pass": "The haze thins out gradually, and the dark middle is clear.",
             "fail": "Blue haze drifts in the dark middle, or it stops at a sharp line inside the blur.",
             "setup": [
               {
@@ -256,10 +256,10 @@
           },
           {
             "title": "Mist stops at the shadow's edge",
-            "did": "Switched soft shadows off for this lamp.",
+            "conditions": "The lamp's mist is on. Its soft shadows are off, so the pillar's shadow has the 8-pixel Foundry blur.",
             "you": "Look, then press Turn the lamp's soft shadows on to compare.",
-            "look": "The two sides of the shadow. Each now shows a soft line (the 8-pixel Foundry blur).",
-            "pass": "The soft line is equally narrow all along each side, and the blue haze fades out with the light.",
+            "expect": "Each side of the pillar's shadow is a soft line of even width, and the blue haze fades out with the light.",
+            "pass": "Both lines are narrow all along, and the haze fades out with the light.",
             "fail": "A thin blue line runs along the dark side of the soft line, haze carries on past it, or a clear strip lies beside it.",
             "setup": [
               {

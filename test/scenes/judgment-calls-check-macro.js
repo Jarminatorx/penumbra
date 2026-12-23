@@ -40,7 +40,7 @@
   });
   const viewer = (x, y) => token("Player POV", x, y, { texture: { src: "icons/svg/eye.svg", tint: TOKEN_TINT }, sight: { enabled: true, range: 0 }, flags: { "guided-test": { id: "viewer" } } });
   const VIEW = "You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.";
-  const right = "Pass if this is how it should behave. Fail, with a note, if it should be otherwise.";
+  const right = "Pass if this is how it should behave, with a note if a detail should change. Fail, with a note, if it should be otherwise.";
 
   const update = (type, id, changes) => ({ do: "update", type, id, changes });
   const flip = (label, actions, backLabel, backActions) => [{ label, actions, back: { label: backLabel, actions: backActions } }];
@@ -62,24 +62,24 @@
     baseline: [gobo("stained"), see(7, 9)],
     steps: [
       {
-        title: "With Spotlights on: the pattern in the beam", did: "Opened a scene with one spotlight that throws a stained-glass pattern. You look through the Player POV token, which has no darkvision.", you: compare("Remove the gobo"),
-        look: "The pool of light near “Target”.",
-        pass: "The stained-glass pattern shows in the pool, and the floor to the left of “Light” is black.",
+        title: "With Spotlights on: the pattern in the beam", conditions: "The Spot feature is on, and the spotlight throws a stained-glass pattern. You look through the Player POV token, which has no darkvision.", you: compare("Remove the gobo"),
+        expect: "The stained-glass pattern shows in the pool of light near “Target”.",
+        pass: "The pattern shows there, and the floor to the left of “Light” is black.",
         fail: "There is no pattern, or light falls to the left of “Light”.",
         setup: [...features(), AT_GOBO], press: GOBO_OFF
       },
       {
-        title: "Note 1. With Spotlights off: the pattern all round", did: "Switched the Spot feature off for the world and reloaded. Foundry now draws the spotlight as a round lamp.", you: compare("Remove the gobo"),
-        look: "The round pool of light centred on “Light”.",
-        pass: `The stained-glass pattern shows all round the lamp, as a lamp's gobo does. ${right}`,
+        title: "Note 1. With Spotlights off: the pattern all round", conditions: "The Spot feature is off for the world, so Foundry draws the spotlight as a round lamp.", you: compare("Remove the gobo"),
+        expect: "The stained-glass pattern shows all round “Light”, as a lamp's gobo does.",
+        pass: `The pattern shows all round. ${right}`,
         fail: "The pool has no pattern (what Penumbra did before), or you would have it shown some other way.",
         setup: [...features("spot"), AT_GOBO], press: GOBO_OFF
       },
       {
-        title: "Note 2. With Spotlights off: the sheet is a lamp's", did: "Left the Spot feature off.",
+        title: "Note 2. With Spotlights off: the sheet is a lamp's", conditions: "The Spot feature is off for the world.",
         you: "On the Lighting controls, double-click the light at “Light”. Look at the sheet's sections, then pick the Gobo tab and open its preview window from the card.",
-        look: "The sheet, the Gobo tab's rows and the preview window's rows.",
-        pass: `All three show a lamp's controls: no Spotlight section, and Projection and Copies on both sets of Gobo rows. ${right}`,
+        expect: "The sheet, the Gobo tab and the preview window all show a lamp's controls.",
+        pass: `There is no Spotlight section, and both sets of Gobo rows have Projection and Copies. ${right}`,
         fail: "The preview window shows a spotlight's rows beside a lamp's sheet, or you would have the sheet stay a spotlight's.",
         setup: [...features("spot"), AT_GOBO]
       }
@@ -101,30 +101,30 @@
     baseline: [shadowTint("#3355aa"), see(9.5, 9.5)],
     steps: [
       {
-        title: "The tint in a full shadow", did: `Opened a scene with a lamp, 8 ft up, whose shadows have a blue tint. A full-height pillar stands at the lower right. ${VIEW}`,
-        look: "The pillar's shadow, running to the right.",
-        pass: "The shadow is dark blue all along its length.",
+        title: "The tint in a full shadow", conditions: `The lamp is 8 ft up, its shadows have a blue tint, and a full-height pillar stands at the lower right. ${VIEW}`,
+        expect: "The pillar's shadow, running to the right, is dark blue all along its length.",
+        pass: "The whole shadow is dark blue.",
         fail: "The shadow is black or grey.",
         setup: [...features(), AT_WALL], press: TINT_OFF
       },
       {
-        title: "Note 3. The tint behind a short wall", did: "Left the lamp as it was. The wall at the upper right is 3 ft tall, lower than the lamp, so it casts a short shadow and the lamp lights the floor beyond it.",
-        look: "The short shadow just right of the 3 ft wall, and the lit floor beyond it.",
-        pass: `The short shadow is blue and the lit floor beyond it is not: the tint lies only where the lamp's light does not reach. ${right}`,
+        title: "Note 3. The tint behind a short wall", conditions: "The lamp is 8 ft up and its shadows have a blue tint. The wall at the upper right is 3 ft tall, so it casts a short shadow and the lamp lights the floor beyond it.",
+        expect: "The short shadow just right of the 3 ft wall is blue, and the lit floor just beyond it has no blue.",
+        pass: `The tint lies only where the lamp's light does not reach. ${right}`,
         fail: "The short shadow has no blue, or blue lies on the lit floor just beyond it. (Towards the edge of the lamp's reach the floor turns blue all the way round: that is note 9, not this check.)",
         setup: [...features(), AT_WALL], press: TINT_OFF
       },
       {
-        title: "Note 3. A low box none of the light lands in", did: "Left the lamp as it was. The box below the lamp has 3 ft walls, and it is small enough that its near walls shade all of the floor inside.",
-        look: "The floor inside the box, and the shadow the box casts on its far side.",
-        pass: `The floor inside the box is dark with no blue, as a closed room's would be, and the shadow on its far side is blue. The tint starts from the floor the lamp lights and goes round walls from there, as Bounce does. ${right}`,
+        title: "Note 3. A low box none of the light lands in", conditions: "The lamp is 8 ft up and its shadows have a blue tint. The box below it has 3 ft walls, and its near walls shade all of the floor inside.",
+        expect: "The floor inside the box is dark with no blue, and the shadow on the box's far side is blue.",
+        pass: `The box's floor is dark, as a closed room's would be: the tint starts from the floor the lamp lights and goes round walls from there, as Bounce does. ${right}`,
         fail: "You would have the floor inside the box blue, since the lamp shines over its walls (what Penumbra did before step 10).",
         setup: [...features(), AT_WALL], press: TINT_OFF
       },
       {
-        title: "Note 9. The tint at the edge of the lamp's reach", did: "Left the lamp as it was.",
-        look: "The floor to the right, where the lamp's light fades out, away from any wall.",
-        pass: `The floor turns blue in a ring before the dark: where the lamp's own light is weaker than the tint, the tint shows. ${right}`,
+        title: "Note 9. The tint at the edge of the lamp's reach", conditions: "The lamp's shadows have a blue tint.",
+        expect: "The floor to the right, away from any wall, turns blue in a ring where the lamp's light fades out.",
+        pass: `A blue ring shows before the dark: where the lamp's own light is weaker than the tint, the tint shows. ${right}`,
         fail: "You would have the tint only in shadows, fading out with the lamp's own light, so no blue ring.",
         setup: [...features(), AT_WALL], press: TINT_OFF
       }
@@ -149,9 +149,9 @@
     baseline: [shadowTint("#3355aa"), see(10, 8)],
     steps: [
       {
-        title: "Note 10. The floor shows, the token on it stays hidden", did: "Opened a scene with a lamp whose shadows have a blue tint, and a wall. The view is the Player POV token's, which has no darkvision. Token B stands in the wall's shadow.",
-        look: "The wall's shadow to the right of the wall, and tokens A and B.",
-        pass: `The shadow's floor shows, in blue, and token A shows. Token B, in the shadow, is hidden: a Shadow Tint colours the shadow for everyone and changes nothing in who is seen. ${right}`,
+        title: "Note 10. The floor shows, the token on it stays hidden", conditions: "The lamp's shadows have a blue tint, and token B stands in the wall's shadow. You look through the Player POV token, which has no darkvision.",
+        expect: "The floor in the shadow to the right of the wall shows in blue, and token B, which stands on it, is hidden.",
+        pass: `Token A shows and token B is hidden: a Shadow Tint colours the shadow for everyone and changes nothing in who is seen. ${right}`,
         fail: "You would have token B seen, since the floor it stands on shows, or you would have the tinted floor hidden from players.",
         setup: [...features(), see(10, 8), AT_SEEN], press: TINT_OFF
       }
@@ -176,9 +176,9 @@
     baseline: [...airIn(true), see(7.5, 9.8)],
     steps: [
       {
-        title: "Note 11. A dimmed lamp's air dims with it", did: "Opened a scene with two lamps that have the same mist and rays, a wall between them. The right one is dimmed to Brightness 0.15. You look through the Player POV token, which stands in line with the wall and has no darkvision.",
-        look: "The mist and rays round each lamp.",
-        pass: `The air round the right lamp is much fainter than round the left one, as its pool of light is. ${right}`,
+        title: "Note 11. A dimmed lamp's air dims with it", conditions: "Two lamps have the same mist and rays, with a wall between them, and the right one is dimmed to Brightness 0.15. You look through the Player POV token, which stands in line with the wall and has no darkvision.",
+        expect: "The mist and rays round the right lamp are much fainter than those round the left one.",
+        pass: `The right lamp's air is fainter, as its pool of light is. ${right}`,
         fail: "Both lamps have air of the same strength (what Penumbra did before step 10), or you would have the air ignore the lamp's Brightness.",
         setup: [...features(), AT_AIR], press: flip("Turn the air off", airIn(false), "Turn the air on", airIn(true))
       }

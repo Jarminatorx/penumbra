@@ -110,10 +110,10 @@
         "steps": [
           {
             "title": "A lamp's bounce lifts a shadow",
-            "did": "Opened a scene with two rooms, each with a lamp and a pillar. The Player POV token stands in the upper room. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
+            "conditions": "Two rooms each have a lamp and a pillar, and the Player POV token stands in the upper room. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
             "you": "Look, then press Turn the lamp's Bounce off to compare.",
-            "look": "The upper room's shadow, to the right of the pillar.",
-            "pass": "It is lit faintly, well above black.",
+            "expect": "The shadow to the right of the upper pillar is faintly lit.",
+            "pass": "It is well above black.",
             "fail": "It is black.",
             "setup": [
               {
@@ -166,11 +166,11 @@
           },
           {
             "title": "That lamp's Bounce switched off",
-            "did": "Switched Bounce off for the upper lamp alone.",
+            "conditions": "Bounce is off for the upper lamp alone, and the Player POV token stands in the upper room.",
             "you": "Look, then press Turn the lamp's Bounce on to compare.",
-            "look": "The same shadow.",
-            "pass": "It is black now, and token B, which stood in it, is gone.",
-            "fail": "It is still lit, or token B still shows.",
+            "expect": "The shadow to the right of the upper pillar is black.",
+            "pass": "It is black, and token B, which stands in it, is hidden.",
+            "fail": "It is lit, or token B shows.",
             "setup": [
               {
                 "do": "update",
@@ -236,9 +236,9 @@
           },
           {
             "title": "Dim light on: a token in the shadow is seen",
-            "did": "Put the upper lamp's Bounce back to its default, with the Player POV token in the upper room.",
-            "look": "The shadow to the right of the upper pillar.",
-            "pass": "Token B shows there.",
+            "conditions": "The upper lamp's Bounce is at its default, with Dim light on, and the Player POV token stands in the upper room.",
+            "expect": "Token B shows in the shadow to the right of the upper pillar.",
+            "pass": "Token B shows.",
             "fail": "Token B is missing.",
             "setup": [
               {
@@ -281,9 +281,9 @@
           },
           {
             "title": "Dim light off: it is hidden",
-            "did": "Moved the Player POV token into the lower room, where the lamp's Dim light is off.",
-            "look": "The shadow to the right of the lower pillar.",
-            "pass": "No token shows there, and the shadow still looks lit.",
+            "conditions": "The Player POV token stands in the lower room, where the lamp's Dim light is off.",
+            "expect": "The shadow to the right of the lower pillar is faintly lit, and no token shows in it.",
+            "pass": "The shadow is lit and token C is hidden.",
             "fail": "Token C shows.",
             "setup": [
               {
@@ -326,10 +326,10 @@
           },
           {
             "title": "Strength previews as you drag",
-            "did": "Opened the upper lamp's sheet.",
+            "conditions": "The upper lamp's sheet is open, and its Bounce is at its default.",
             "you": "Open the sheet's Penumbra part, find Bounce, and drag Strength from one end to the other.",
-            "look": "The shadow to the right of the upper pillar while you drag.",
-            "pass": "It gets lighter and darker with the slider.",
+            "expect": "The shadow to the right of the upper pillar gets lighter and darker as you drag.",
+            "pass": "It follows the slider.",
             "fail": "It changes only when you let go, or not at all.",
             "setup": [
               {

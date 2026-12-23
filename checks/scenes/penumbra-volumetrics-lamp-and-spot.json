@@ -1045,10 +1045,10 @@
         "steps": [
           {
             "title": "Rays, motes and mist round a lamp",
-            "did": "Opened a scene with a warm lamp on the left, with all three kinds of air on. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see, and it has no air in it.",
+            "conditions": "The warm lamp on the left has rays, motes and mist on. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see, and it has no air in it.",
             "you": "Look, then press Turn the air off to compare.",
-            "look": "The air round the lamp.",
-            "pass": "Pale shafts run out from the lamp, small bright specks drift, and a soft haze lies over the lit floor.",
+            "expect": "Round the lamp, pale shafts run out, small bright specks drift and a soft haze lies over the lit floor.",
+            "pass": "All three show, and they move.",
             "fail": "Any of the three is missing, or nothing moves.",
             "setup": [
               {
@@ -1125,10 +1125,10 @@
           },
           {
             "title": "The air stays out of the pillar's shadow",
-            "did": "Left the lamp as it was.",
+            "conditions": "The warm lamp has rays, motes and mist on.",
             "you": "Look, then press Turn the air off to compare.",
-            "look": "The pillar's shadow, running to the right of the lamp.",
-            "pass": "The shadow is dark: no shafts, specks or haze inside it.",
+            "expect": "The pillar's shadow, to the right of the lamp, has no shafts, specks or haze in it.",
+            "pass": "The shadow is dark and clear.",
             "fail": "Shafts, specks or haze show inside the shadow.",
             "setup": [
               {
@@ -1205,10 +1205,10 @@
           },
           {
             "title": "A slider changes the air while you drag",
-            "did": "Left the lamp as it was.",
+            "conditions": "The warm lamp's Ray Brightness is 1.",
             "you": "On the Lighting controls, double-click the light, then pick the Volumetrics tab. Drag Ray Brightness slowly to 0 and back to 1, without letting go until the end.",
-            "look": "The shafts round the lamp while you drag.",
-            "pass": "The shafts fade out and come back in step with the slider.",
+            "expect": "The shafts round the lamp fade out and come back as you drag.",
+            "pass": "They keep in step with the slider.",
             "fail": "The shafts change only when you let go, or not at all.",
             "setup": [
               {
@@ -1245,10 +1245,10 @@
           },
           {
             "title": "Preview off shows the saved air",
-            "did": "Left the lamp as it was.",
+            "conditions": "The warm lamp's Mist Brightness is 1.",
             "you": "On the Lighting controls, double-click the light, then pick the Volumetrics tab. Drag Mist Brightness to 5, then untick Preview at the foot of the sheet. Tick it again, then close the sheet without saving.",
-            "look": "The haze round the lamp at each step.",
-            "pass": "The haze thickens at 5, thins to what it was with Preview off, thickens again with Preview on, and is as it was once the sheet is closed.",
+            "expect": "The haze round the lamp thickens at 5, thins with Preview off and thickens again with Preview on.",
+            "pass": "The haze follows each step, and is as it was once the sheet is closed.",
             "fail": "The haze stays thick with Preview off or after the sheet is closed.",
             "setup": [
               {
@@ -1285,10 +1285,10 @@
           },
           {
             "title": "A spotlight's beam shows in the air",
-            "did": "Moved the view to the blue spotlight on the right.",
+            "conditions": "The blue spotlight on the right has rays, motes and mist on, and the Player POV token stands on its side of the wall.",
             "you": "Look, then press Turn the air off to compare.",
-            "look": "The air between the spotlight, at the top left, and its pool.",
-            "pass": "A pale blue shaft runs from the light into the pool, narrow at the light and wider at the pool, with specks and haze in it.",
+            "expect": "A pale blue shaft runs from the spotlight, at the top left, into its pool.",
+            "pass": "The shaft is narrow at the light and wider at the pool, with specks and haze in it.",
             "fail": "There is no shaft, or the air is a round patch centred on the light.",
             "setup": [
               {
@@ -1371,9 +1371,9 @@
           },
           {
             "title": "A tint colours one kind of air",
-            "did": "Gave the spotlight's rays a red tint.",
+            "conditions": "The blue spotlight's rays have a red tint, and its motes and mist have none.",
             "you": "Look, then press Remove the red tint to compare.",
-            "look": "The shaft from the spotlight, and the haze round it.",
+            "expect": "The shaft from the spotlight is red, and the haze round it is blue.",
             "pass": "The shaft is red and the haze is still blue.",
             "fail": "The shaft is still blue, or the haze has turned red too.",
             "setup": [

@@ -82,68 +82,68 @@
     ],
     steps: [
       {
-        title: "Moonlight falls through the hole", did: `Opened a scene with a house in moonlight. Its roof is a region 10 ft up with a hole in it. ${VIEW}`, you: compare("Take the roof away"),
-        look: "The floor inside the house.", pass: "One patch is lit, about 3 squares wide with a slightly soft edge, and the rest of the floor is black.", fail: "The whole floor is lit, no patch shows, or the patch has no clear edge.",
+        title: "Moonlight falls through the hole", conditions: `The house stands in moonlight, and its roof is a region 10 ft up with a hole in it. ${VIEW}`, you: compare("Take the roof away"),
+        expect: "One patch of the floor inside the house is lit, about 3 squares wide with a slightly soft edge, and the rest is black.", pass: "One patch is lit on a black floor.", fail: "The whole floor is lit, no patch shows, or the patch has no clear edge.",
         setup: [pan], press: flip("Take the roof away", [roof("roof", false)], "Put the roof back", [roof("roof", true)])
       },
       {
-        title: "A wall inside keeps its shadow", did: "Left the roof as it was. A short wall stands inside the house, in the left half of the patch.", you: "Look.",
-        look: "The patch, below that short wall.", pass: "A dark strip runs down from the wall to the patch's lower edge.", fail: "The patch is lit on both sides of the wall.",
+        title: "A wall inside keeps its shadow", conditions: "The roof is in place, and a short wall stands inside the house, in the left half of the lit patch.",
+        expect: "A dark strip runs down from the short wall to the patch's lower edge.", pass: "The strip shows.", fail: "The patch is lit on both sides of the wall.",
         setup: [pan]
       },
       {
-        title: "Tokens: lit in the patch, hidden in the dark", did: "Left the roof as it was. Token A stands in the patch, token B in the dark at the lower left, and token C above it on the left, on top of the roof, 10 ft up.", you: compare("Take the roof away"),
-        look: "The three tokens.", pass: "A and C show with their names, and can be targeted. C may look dark, because the floor under it is. B does not show until the roof is away.", fail: "B shows under the roof, or A or C is missing, has no name or can't be targeted.",
+        title: "Tokens: lit in the patch, hidden in the dark", conditions: "The roof is in place. Token A stands in the patch, token B in the dark at the lower left, and token C above it on the left, on top of the roof, 10 ft up.", you: compare("Take the roof away"),
+        expect: "Tokens A and C show with their names, and token B is hidden. C may look dark, because the floor under it is.", pass: "A and C show and can be targeted, and B does not show until the roof is away.", fail: "B shows under the roof, or A or C is missing, has no name or can't be targeted.",
         setup: [pan], press: flip("Take the roof away", [roof("roof", false)], "Put the roof back", [roof("roof", true)])
       },
       {
-        title: "A roof that stops sight hides the token on it", did: "Swapped the roof for one that stops sight as well as light. Token C still stands on it.", you: compare("Let sight through"),
-        look: "The dark on the left, where token C was.", pass: "C is gone, with no trace of its shape. It shows again, dark, when the roof lets sight through.", fail: "A dim shape of C shows in the dark.",
+        title: "A roof that stops sight hides the token on it", conditions: "The roof stops sight as well as light. Token C stands on it, 10 ft up, on the left.", you: compare("Let sight through"),
+        expect: "The left of the house is black, with no trace of token C.", pass: "C is gone. It shows, dark, once the roof lets sight through.", fail: "A dim shape of C shows in the dark.",
         setup: [roof("roof", false), roof("solidRoof", true), pan], press: flip("Let sight through", [roof("solidRoof", false), roof("roof", true)], "Stop sight again", [roof("roof", false), roof("solidRoof", true)])
       },
       {
-        title: "A second roof adds its own shadow", did: "Left the roof as it was. A small canopy, 15 ft up, is hidden.", you: compare("Show the canopy"),
-        look: "The patch's right side.", pass: "The canopy darkens part of it, and the rest of the patch stays lit.", fail: "Nothing changes, or the whole patch goes dark.",
+        title: "A second roof adds its own shadow", conditions: "The roof is in place, and a small canopy, 15 ft up, is hidden.", you: compare("Show the canopy"),
+        expect: "Once the canopy is there, part of the patch's right side is dark.", pass: "Part of it goes dark, and the rest of the patch stays lit.", fail: "Nothing changes, or the whole patch goes dark.",
         setup: [pan], press: flip("Show the canopy", [roof("canopy", true)], "Hide the canopy", [roof("canopy", false)])
       },
       {
-        title: "The patch moves with the light", did: "Left the roof as it was.", you: "Press Turn the moon by 30°.",
-        look: "The patch of moonlight.", pass: "It moves to one side in one piece, nothing stays lit where it was, and no faint line crosses the dark floor or Player POV.", fail: "It stays where it was, leaves a lit piece behind, or a faint line shows round the house's shadow.",
+        title: "The patch moves with the light", conditions: "The roof is in place, and the moonlight falls straight down the map.", you: "Press Turn the moon by 30°.",
+        expect: "After the turn, the patch of moonlight lies to one side in one piece, and the rest of the floor is evenly dark.", pass: "The whole patch moves, nothing stays lit where it was, and no faint line crosses the dark floor or Player POV.", fail: "It stays where it was, leaves a lit piece behind, or a faint line shows round the house's shadow.",
         setup: [pan], press: flip("Turn the moon by 30°", [light(30)], "Turn the moon back", [light(0)])
       },
       {
-        title: "No faint line under a low moon", did: "Lowered the moon from 45° to 25° and turned it by 30°, so the shadows are longer.", you: "Look.",
-        look: "The dark floor inside the house, and Player POV.", pass: "The dark is even, with no faint line where the shadow of the walls meets that of the roof.", fail: "A thin line of light crosses the dark floor or Player POV.",
+        title: "No faint line under a low moon", conditions: "The moon stands at 25° in place of 45° and is turned by 30°, so the shadows are longer.",
+        expect: "The floor inside the house is evenly dark where the shadow of the walls meets that of the roof.", pass: "No line of light shows.", fail: "A thin line of light crosses the dark floor or Player POV.",
         setup: [light(30, 25), pan]
       },
       {
-        title: "It works with walls of full height", did: "Gave the house's outer walls full height, so without a hole no light could enter.", you: compare("Take the roof away"),
-        look: "The patch of moonlight.", pass: "It looks as it did with 10 ft walls. With the roof away the whole floor is black, because such walls have no end.", fail: "There is no patch while the roof is there.",
+        title: "It works with walls of full height", conditions: "The house's outer walls have full height, so light enters only through the hole in the roof.", you: compare("Take the roof away"),
+        expect: "The patch of moonlight looks as it did with 10 ft walls: about 3 squares wide with a slightly soft edge.", pass: "The patch shows. With the roof away the whole floor is black, because such walls have no end.", fail: "There is no patch while the roof is there.",
         setup: [...sides(TALL), pan], press: flip("Take the roof away", [roof("roof", false)], "Put the roof back", [roof("roof", true)])
       },
       {
-        title: "A lamp over the roof", did: "Switched the moon off and a lamp on. It hangs just north of the house, 25 ft up, well over the roof.", you: compare("Take the roof away"),
-        look: "The floor inside the house, and the three tokens.", pass: "One patch is lit, larger than the hole, and the rest of the floor inside is black. The short wall's shadow keeps its shape down to the patch's edge. A and C show, and B does not until the roof is away.", fail: "The whole floor is lit, no patch shows, or B shows under the roof.",
+        title: "A lamp over the roof", conditions: "The moon is off and a lamp is on. It hangs just north of the house, 25 ft up, well over the roof.", you: compare("Take the roof away"),
+        expect: "One patch of the floor inside the house is lit, larger than the hole, and the rest is black. The short wall's shadow keeps its shape down to the patch's edge.", pass: "The patch shows. A and C show, and B does not until the roof is away.", fail: "The whole floor is lit, no patch shows, or B shows under the roof.",
         setup: [...only("lamp"), pan], press: flip("Take the roof away", [roof("roof", false)], "Put the roof back", [roof("roof", true)])
       },
       {
-        title: "A lamp under the roof", did: "Moved the lamp into the house, 5 ft up, under the hole.", you: compare("Take the roof away"),
-        look: "The floor inside the house, and token C on the roof.", pass: "The floor is lit as in any room, and A and B show. C does not show until the roof is away.", fail: "The roof darkens the floor, or C shows on top of the roof.",
+        title: "A lamp under the roof", conditions: "The lamp hangs inside the house, 5 ft up, under the hole.", you: compare("Take the roof away"),
+        expect: "The floor inside the house is lit as in any room, and token C on the roof is hidden.", pass: "A and B show. C does not show until the roof is away.", fail: "The roof darkens the floor, or C shows on top of the roof.",
         setup: [...only("lamp"), lamp(LAMP_DOWN), pan], press: flip("Take the roof away", [roof("roof", false)], "Put the roof back", [roof("roof", true)])
       },
       {
-        title: "A spotlight over the roof", did: "Switched the lamp off and a pink spotlight on. It hangs where the lamp did and points down through the hole.", you: compare("Take the roof away"),
-        look: "The floor inside the house.", pass: "The spotlight's round pool shows only where the hole lets it in, with straight sides. With the roof away the whole pool shows, with no trace of the roof's shadow.", fail: "The whole pool shows with the roof there, or none of it does.",
+        title: "A spotlight over the roof", conditions: "The lamp is off and a pink spotlight is on. It hangs where the lamp did and points down through the hole.", you: compare("Take the roof away"),
+        expect: "The spotlight's round pool shows only where the hole lets it in, with straight sides.", pass: "Part of the pool shows. With the roof away all of it shows, with no trace of the roof's shadow.", fail: "The whole pool shows with the roof there, or none of it does.",
         setup: [...only("spot"), pan], press: flip("Take the roof away", [roof("roof", false)], "Put the roof back", [roof("roof", true)])
       },
       {
-        title: "Moonlight in a patch bounces round the room", did: "Switched the moon back on, and Bounce with it, and gave the outer walls full height.", you: compare("Cover the hole"),
-        look: "The dark floor round the patch of moonlight.", pass: "It is lifted faintly, most of all near the patch. With the hole covered, the whole floor is black.", fail: "The floor is black beside the patch, or any glow stays once the hole is covered.",
+        title: "Moonlight in a patch bounces round the room", conditions: "The moon is on, Bounce is on for this scene, and the outer walls have full height.", you: compare("Cover the hole"),
+        expect: "The dark floor round the patch of moonlight is faintly lit, most of all near the patch.", pass: "The floor is lifted above black. With the hole covered, all of it is black.", fail: "The floor is black beside the patch, or any glow stays once the hole is covered.",
         setup: [...sides(TALL), bounce(true), pan], press: flip("Cover the hole", [roof("lid", true)], "Open the hole", [roof("lid", false)])
       },
       {
-        title: "Lamplight through the hole bounces too", did: "Switched the moon off and the lamp over the roof on, with Bounce on and the outer walls at full height.", you: compare("Cover the hole"),
-        look: "The dark floor round the patch of lamplight.", pass: "It is lifted faintly, most of all near the patch. With the hole covered, the whole floor is black.", fail: "The floor is black beside the patch, or any glow stays once the hole is covered.",
+        title: "Lamplight through the hole bounces too", conditions: "The moon is off, the lamp over the roof is on, Bounce is on for this scene, and the outer walls have full height.", you: compare("Cover the hole"),
+        expect: "The dark floor round the patch of lamplight is faintly lit, most of all near the patch.", pass: "The floor is lifted above black. With the hole covered, all of it is black.", fail: "The floor is black beside the patch, or any glow stays once the hole is covered.",
         setup: [...only("lamp"), ...sides(TALL), bounce(true), pan], press: flip("Cover the hole", [roof("lid", true)], "Open the hole", [roof("lid", false)])
       }
     ]

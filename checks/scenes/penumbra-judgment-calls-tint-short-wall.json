@@ -813,9 +813,9 @@
         "steps": [
           {
             "title": "The tint in a full shadow",
-            "did": "Opened a scene with a lamp, 8 ft up, whose shadows have a blue tint. A full-height pillar stands at the lower right. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
-            "look": "The pillar's shadow, running to the right.",
-            "pass": "The shadow is dark blue all along its length.",
+            "conditions": "The lamp is 8 ft up, its shadows have a blue tint, and a full-height pillar stands at the lower right. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
+            "expect": "The pillar's shadow, running to the right, is dark blue all along its length.",
+            "pass": "The whole shadow is dark blue.",
             "fail": "The shadow is black or grey.",
             "setup": [
               {
@@ -898,9 +898,9 @@
           },
           {
             "title": "Note 3. The tint behind a short wall",
-            "did": "Left the lamp as it was. The wall at the upper right is 3 ft tall, lower than the lamp, so it casts a short shadow and the lamp lights the floor beyond it.",
-            "look": "The short shadow just right of the 3 ft wall, and the lit floor beyond it.",
-            "pass": "The short shadow is blue and the lit floor beyond it is not: the tint lies only where the lamp's light does not reach. Pass if this is how it should behave. Fail, with a note, if it should be otherwise.",
+            "conditions": "The lamp is 8 ft up and its shadows have a blue tint. The wall at the upper right is 3 ft tall, so it casts a short shadow and the lamp lights the floor beyond it.",
+            "expect": "The short shadow just right of the 3 ft wall is blue, and the lit floor just beyond it has no blue.",
+            "pass": "The tint lies only where the lamp's light does not reach. Pass if this is how it should behave, with a note if a detail should change. Fail, with a note, if it should be otherwise.",
             "fail": "The short shadow has no blue, or blue lies on the lit floor just beyond it. (Towards the edge of the lamp's reach the floor turns blue all the way round: that is note 9, not this check.)",
             "setup": [
               {
@@ -983,9 +983,9 @@
           },
           {
             "title": "Note 3. A low box none of the light lands in",
-            "did": "Left the lamp as it was. The box below the lamp has 3 ft walls, and it is small enough that its near walls shade all of the floor inside.",
-            "look": "The floor inside the box, and the shadow the box casts on its far side.",
-            "pass": "The floor inside the box is dark with no blue, as a closed room's would be, and the shadow on its far side is blue. The tint starts from the floor the lamp lights and goes round walls from there, as Bounce does. Pass if this is how it should behave. Fail, with a note, if it should be otherwise.",
+            "conditions": "The lamp is 8 ft up and its shadows have a blue tint. The box below it has 3 ft walls, and its near walls shade all of the floor inside.",
+            "expect": "The floor inside the box is dark with no blue, and the shadow on the box's far side is blue.",
+            "pass": "The box's floor is dark, as a closed room's would be: the tint starts from the floor the lamp lights and goes round walls from there, as Bounce does. Pass if this is how it should behave, with a note if a detail should change. Fail, with a note, if it should be otherwise.",
             "fail": "You would have the floor inside the box blue, since the lamp shines over its walls (what Penumbra did before step 10).",
             "setup": [
               {
@@ -1068,9 +1068,9 @@
           },
           {
             "title": "Note 9. The tint at the edge of the lamp's reach",
-            "did": "Left the lamp as it was.",
-            "look": "The floor to the right, where the lamp's light fades out, away from any wall.",
-            "pass": "The floor turns blue in a ring before the dark: where the lamp's own light is weaker than the tint, the tint shows. Pass if this is how it should behave. Fail, with a note, if it should be otherwise.",
+            "conditions": "The lamp's shadows have a blue tint.",
+            "expect": "The floor to the right, away from any wall, turns blue in a ring where the lamp's light fades out.",
+            "pass": "A blue ring shows before the dark: where the lamp's own light is weaker than the tint, the tint shows. Pass if this is how it should behave, with a note if a detail should change. Fail, with a note, if it should be otherwise.",
             "fail": "You would have the tint only in shadows, fading out with the lamp's own light, so no blue ring.",
             "setup": [
               {

@@ -67,45 +67,45 @@
     baseline: [saved("lamp"), saved("spot"), see(9, 9.5)],
     steps: [
       {
-        title: "Rays, motes and mist round a lamp", did: `Opened a scene with a warm lamp on the left, with all three kinds of air on. ${VIEW}`, you: compare("Turn the air off"),
-        look: "The air round the lamp.",
-        pass: "Pale shafts run out from the lamp, small bright specks drift, and a soft haze lies over the lit floor.",
+        title: "Rays, motes and mist round a lamp", conditions: `The warm lamp on the left has rays, motes and mist on. ${VIEW}`, you: compare("Turn the air off"),
+        expect: "Round the lamp, pale shafts run out, small bright specks drift and a soft haze lies over the lit floor.",
+        pass: "All three show, and they move.",
         fail: "Any of the three is missing, or nothing moves.",
         setup: [...features, AT_LAMP], press: airOff("lamp")
       },
       {
-        title: "The air stays out of the pillar's shadow", did: "Left the lamp as it was.", you: compare("Turn the air off"),
-        look: "The pillar's shadow, running to the right of the lamp.",
-        pass: "The shadow is dark: no shafts, specks or haze inside it.",
+        title: "The air stays out of the pillar's shadow", conditions: "The warm lamp has rays, motes and mist on.", you: compare("Turn the air off"),
+        expect: "The pillar's shadow, to the right of the lamp, has no shafts, specks or haze in it.",
+        pass: "The shadow is dark and clear.",
         fail: "Shafts, specks or haze show inside the shadow.",
         setup: [...features, AT_LAMP], press: airOff("lamp")
       },
       {
-        title: "A slider changes the air while you drag", did: "Left the lamp as it was.",
+        title: "A slider changes the air while you drag", conditions: "The warm lamp's Ray Brightness is 1.",
         you: `${openTab} Drag Ray Brightness slowly to 0 and back to 1, without letting go until the end.`,
-        look: "The shafts round the lamp while you drag.",
-        pass: "The shafts fade out and come back in step with the slider.",
+        expect: "The shafts round the lamp fade out and come back as you drag.",
+        pass: "They keep in step with the slider.",
         fail: "The shafts change only when you let go, or not at all.",
         setup: [...features, AT_LAMP]
       },
       {
-        title: "Preview off shows the saved air", did: "Left the lamp as it was.",
+        title: "Preview off shows the saved air", conditions: "The warm lamp's Mist Brightness is 1.",
         you: `${openTab} Drag Mist Brightness to 5, then untick Preview at the foot of the sheet. Tick it again, then close the sheet without saving.`,
-        look: "The haze round the lamp at each step.",
-        pass: "The haze thickens at 5, thins to what it was with Preview off, thickens again with Preview on, and is as it was once the sheet is closed.",
+        expect: "The haze round the lamp thickens at 5, thins with Preview off and thickens again with Preview on.",
+        pass: "The haze follows each step, and is as it was once the sheet is closed.",
         fail: "The haze stays thick with Preview off or after the sheet is closed.",
         setup: [...features, AT_LAMP]
       },
       {
-        title: "A spotlight's beam shows in the air", did: "Moved the view to the blue spotlight on the right.", you: compare("Turn the air off"),
-        look: "The air between the spotlight, at the top left, and its pool.",
-        pass: "A pale blue shaft runs from the light into the pool, narrow at the light and wider at the pool, with specks and haze in it.",
+        title: "A spotlight's beam shows in the air", conditions: "The blue spotlight on the right has rays, motes and mist on, and the Player POV token stands on its side of the wall.", you: compare("Turn the air off"),
+        expect: "A pale blue shaft runs from the spotlight, at the top left, into its pool.",
+        pass: "The shaft is narrow at the light and wider at the pool, with specks and haze in it.",
         fail: "There is no shaft, or the air is a round patch centred on the light.",
         setup: [...features, see(17, 9), AT_SPOT], press: airOff("spot")
       },
       {
-        title: "A tint colours one kind of air", did: "Gave the spotlight's rays a red tint.", you: compare("Remove the red tint"),
-        look: "The shaft from the spotlight, and the haze round it.",
+        title: "A tint colours one kind of air", conditions: "The blue spotlight's rays have a red tint, and its motes and mist have none.", you: compare("Remove the red tint"),
+        expect: "The shaft from the spotlight is red, and the haze round it is blue.",
         pass: "The shaft is red and the haze is still blue.",
         fail: "The shaft is still blue, or the haze has turned red too.",
         setup: [...features, raysTint("#ff3030"), see(17, 9), AT_SPOT], press: flip("Remove the red tint", [raysTint(null)], "Tint the rays red", [raysTint("#ff3030")])
@@ -126,17 +126,17 @@
     baseline: [saved("sun"), see(11, 9)],
     steps: [
       {
-        title: "Rays, motes and mist under a directional light", did: `Opened a scene with one directional light over a block, with all three kinds of air on. ${VIEW}`, you: compare("Turn the air off"),
-        look: "The lit floor round the block, and the block's shadow.",
-        pass: "Shafts slant across the lit floor in one direction, specks drift and haze lies over it; the shadow has none.",
+        title: "Rays, motes and mist under a directional light", conditions: `One directional light shines over a block, with rays, motes and mist on. ${VIEW}`, you: compare("Turn the air off"),
+        expect: "Shafts slant across the lit floor in one direction, specks drift and haze lies over it, and the block's shadow has none.",
+        pass: "All three show on the lit floor, and the shadow is clear.",
         fail: "Any of the three is missing from the lit floor, or the air shows inside the shadow.",
         setup: [...features, AT_SUN], press: airOff("sun")
       },
       {
-        title: "Ray Fan spreads the shafts", did: "Set the light's Ray Fan to 30.", you: compare("Set Ray Fan back to 2"),
-        look: "The shafts across the lit floor.",
-        pass: "The shafts spread apart like a fan where they ran side by side before.",
-        fail: "The shafts run side by side as before.",
+        title: "Ray Fan spreads the shafts", conditions: "The light's Ray Fan is 30.", you: compare("Set Ray Fan back to 2"),
+        expect: "The shafts across the lit floor spread apart like a fan.",
+        pass: "They spread apart, where Ray Fan 2 has them side by side.",
+        fail: "They run side by side.",
         setup: [...features, fan(30), AT_SUN], press: flip("Set Ray Fan back to 2", [fan(2)], "Set Ray Fan to 30", [fan(30)])
       }
     ]

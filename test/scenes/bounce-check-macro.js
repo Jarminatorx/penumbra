@@ -77,20 +77,20 @@
     baseline: [bounce(true), doorTo("door", CLOSED), see(6.5, 6)],
     steps: [
       {
-        title: "Shut door keeps the room black", did: "Opened a scene with a room in daylight. Its door is shut. You look through the Player POV token, which stands inside the room and has no darkvision.", you: "Look while the door is shut. Open the door lets the daylight in, and Shut the door stops it again.",
-        look: "The floor inside the room.", pass: "With the door shut, it is black.", fail: "Any light shows inside while the door is shut.",
+        title: "Shut door keeps the room black", conditions: "The room is in daylight and its door is shut. You look through the Player POV token, which stands inside the room and has no darkvision.", you: "Look while the door is shut. Open the door lets the daylight in, and Shut the door stops it again.",
+        expect: "The floor inside the room is black while the door is shut.", pass: "The floor is black.", fail: "Any light shows inside while the door is shut.",
         setup: [AT_ROOM], press: flip("Open the door", [doorTo("door", OPEN)], "Shut the door", [doorTo("door", CLOSED)])
       },
       {
-        title: "Open door lights the whole room", did: "Opened the door.", you: compare("Shut the door"),
-        look: "The room's two top corners, on either side of the door.",
-        pass: "Both corners are lit faintly, well above black, and token A shows in the left one.", fail: "Either corner is black, or token A is missing.",
+        title: "Open door lights the whole room", conditions: "The door is open, and Bounce is on.", you: compare("Shut the door"),
+        expect: "The room's two top corners, on either side of the door, are faintly lit.",
+        pass: "Both corners are well above black, and token A shows in the left one.", fail: "Either corner is black, or token A is missing.",
         setup: [doorTo("door", OPEN), AT_ROOM], press: flip("Shut the door", [doorTo("door", CLOSED)], "Open the door", [doorTo("door", OPEN)])
       },
       {
-        title: "That light is Bounce's", did: "Switched Bounce off for this scene, with the door still open.", you: compare("Turn Bounce on"),
-        look: "The same two corners.",
-        pass: "Both are black and token A is gone: only the patch of daylight inside the doorway stays.", fail: "Either corner is still lit, or token A still shows.",
+        title: "That light is Bounce's", conditions: "The door is open, and Bounce is off for this scene.", you: compare("Turn Bounce on"),
+        expect: "The room's two top corners are black, and the only light is the patch of daylight inside the doorway.",
+        pass: "Both corners are black and token A is hidden.", fail: "Either corner is lit, or token A shows.",
         setup: [doorTo("door", OPEN), bounce(false), AT_ROOM], press: BOUNCE_ON
       }
     ]
@@ -120,33 +120,33 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
     key: "rooms", title: "Rooms and doors", data: { ...sceneData(15, 11), ...paleFloor }, make: rooms, baseline: roomsBaseline,
     steps: [
       {
-        title: "Without Bounce, room 1's shade is black", did: "Opened a scene with three rooms in a row and switched its Bounce off. Daylight enters room 1 through a window. You look through the Player POV token, which stands in room 1 and has no darkvision.", you: compare("Turn Bounce on"),
-        look: "The left part of room 1, beside the window's patch of light.", pass: "It is black.", fail: "It is lit.",
+        title: "Without Bounce, room 1's shade is black", conditions: "Daylight enters room 1 through a window, and Bounce is off for this scene. You look through the Player POV token, which stands in room 1 and has no darkvision.", you: compare("Turn Bounce on"),
+        expect: "The left part of room 1, beside the window's patch of light, is black.", pass: "It is black.", fail: "It is lit.",
         setup: [bounce(false), AT_ROOMS], press: BOUNCE_ON
       },
       {
-        title: "Bounce lifts room 1's shade", did: "Switched Bounce on.", you: compare("Turn Bounce off"),
-        look: "The left part of room 1 again.", pass: "It is lit faintly and evenly.", fail: "It is black, or lit in blotches.",
+        title: "Bounce lifts room 1's shade", conditions: "Daylight enters room 1 through a window, and Bounce is on.", you: compare("Turn Bounce off"),
+        expect: "The left part of room 1, beside the window's patch of light, is lit faintly and evenly.", pass: "It is lit, with no blotches.", fail: "It is black, or lit in blotches.",
         setup: [AT_ROOMS], press: BOUNCE_OFF
       },
       {
-        title: "Light passes an open door", did: "Left the door from room 1 to room 2 open.", you: READ,
-        look: "The line under the button.", pass: "It reads 0.02 or more: the faint glow in room 2 beside its door.", fail: "It reads less than 0.02.",
+        title: "Light passes an open door", conditions: "The door from room 1 to room 2 is open, the door from room 2 to room 3 is shut, and Bounce is on.", you: READ,
+        expect: "Room 2's glow reads 0.02 or more: the floor beside its open door is faintly lit.", pass: "It reads 0.02 or more.", fail: "It reads less than 0.02.",
         setup: [AT_ROOMS], run: [glowOf("doorA", "Room 2")]
       },
       {
-        title: "A shut door stops it", did: "Shut the door from room 1 to room 2.", you: READ,
-        look: "The line under the button.", pass: "It reads 0.", fail: "It reads more than 0.",
+        title: "A shut door stops it", conditions: "The doors on both sides of room 2 are shut, and Bounce is on.", you: READ,
+        expect: "Room 2's glow reads 0.", pass: "It reads 0.", fail: "It reads more than 0.",
         setup: [doorTo("doorA", CLOSED), AT_ROOMS], run: [glowOf("doorA", "Room 2")]
       },
       {
-        title: "Light passes one doorway only", did: "Opened both doors.", you: READ,
-        look: "The line under the button.", pass: "It reads 0: Bounce carries light through one doorway and no further.", fail: "It reads more than 0.",
+        title: "Light passes one doorway only", conditions: "Both doors are open, and Bounce is on.", you: READ,
+        expect: "Room 3's glow reads 0: Bounce carries light through one doorway and no further.", pass: "It reads 0.", fail: "It reads more than 0.",
         setup: [doorTo("doorB", OPEN), AT_ROOMS], run: [glowOf("doorB", "Room 3")]
       },
       {
-        title: "A token in bounced light is seen", did: "Left the Player POV token in room 1, with Bounce on.", you: compare("Turn Bounce off"),
-        look: "The left part of room 1, where the token A stands in shade.", pass: "Token A shows.", fail: "Token A is missing.",
+        title: "A token in bounced light is seen", conditions: "The Player POV token stands in room 1, and Bounce is on.", you: compare("Turn Bounce off"),
+        expect: "Token A shows in the shade in the left part of room 1.", pass: "Token A shows.", fail: "Token A is missing.",
         setup: [see(4, 4), AT_ROOMS], press: BOUNCE_OFF
       }
     ]
@@ -162,13 +162,13 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
     baseline: [bounce(true), update("AmbientLight", "sun", { rotation: 0 }), see(7, 8)],
     steps: [
       {
-        title: "A low wall's shade is lifted", did: `Opened a scene with one wall on open ground in daylight. ${VIEW}`, you: compare("Turn Bounce off"),
-        look: "The strip of shade below the wall.", pass: "It is darker than the ground round it, and lighter than black.", fail: "The strip is black, or there is no strip.",
+        title: "A low wall's shade is lifted", conditions: `One wall, 10 ft tall, stands on open ground in daylight, and Bounce is on. ${VIEW}`, you: compare("Turn Bounce off"),
+        expect: "The strip of shade below the wall is darker than the ground round it and lighter than black.", pass: "The strip shows, and it is lighter than black.", fail: "The strip is black, or there is no strip.",
         setup: [AT_WALL], press: BOUNCE_OFF
       },
       {
-        title: "The lift turns with the light", did: "Left the daylight as it was.", you: "Press Turn the daylight by 45°.",
-        look: "The strip of shade once it slants to one side.", pass: "The whole slanted strip is as light as before.", fail: "Part of the strip is black, or a lifted patch stays where the old shade was.",
+        title: "The lift turns with the light", conditions: "The wall's shade falls straight down from it, and Bounce is on.", you: "Press Turn the daylight by 45°.",
+        expect: "After the turn, the strip of shade slants to one side and is lighter than black along its whole length.", pass: "The whole slanted strip is as light as it was before the turn.", fail: "Part of the strip is black, or a lifted patch stays where the old shade was.",
         setup: [AT_WALL], press: flip("Turn the daylight by 45°", [update("AmbientLight", "sun", { rotation: 45 })], "Turn the daylight back", [update("AmbientLight", "sun", { rotation: 0 })])
       }
     ]
@@ -188,28 +188,28 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
     baseline: [bounce(true), update("AmbientLight", "lampOn", { "flags.penumbra.bounce.mode": "default" }), see(8, 5)],
     steps: [
       {
-        title: "A lamp's bounce lifts a shadow", did: `Opened a scene with two rooms, each with a lamp and a pillar. The Player POV token stands in the upper room. ${VIEW}`, you: compare("Turn the lamp's Bounce off"),
-        look: "The upper room's shadow, to the right of the pillar.", pass: "It is lit faintly, well above black.", fail: "It is black.",
+        title: "A lamp's bounce lifts a shadow", conditions: `Two rooms each have a lamp and a pillar, and the Player POV token stands in the upper room. ${VIEW}`, you: compare("Turn the lamp's Bounce off"),
+        expect: "The shadow to the right of the upper pillar is faintly lit.", pass: "It is well above black.", fail: "It is black.",
         setup: [AT_LAMPS], press: flip("Turn the lamp's Bounce off", [lampBounce("off")], "Turn the lamp's Bounce on", [lampBounce("default")])
       },
       {
-        title: "That lamp's Bounce switched off", did: "Switched Bounce off for the upper lamp alone.", you: compare("Turn the lamp's Bounce on"),
-        look: "The same shadow.", pass: "It is black now, and token B, which stood in it, is gone.", fail: "It is still lit, or token B still shows.",
+        title: "That lamp's Bounce switched off", conditions: "Bounce is off for the upper lamp alone, and the Player POV token stands in the upper room.", you: compare("Turn the lamp's Bounce on"),
+        expect: "The shadow to the right of the upper pillar is black.", pass: "It is black, and token B, which stands in it, is hidden.", fail: "It is lit, or token B shows.",
         setup: [lampBounce("off"), AT_LAMPS], press: flip("Turn the lamp's Bounce on", [lampBounce("default")], "Turn the lamp's Bounce off", [lampBounce("off")])
       },
       {
-        title: "Dim light on: a token in the shadow is seen", did: "Put the upper lamp's Bounce back to its default, with the Player POV token in the upper room.",
-        look: "The shadow to the right of the upper pillar.", pass: "Token B shows there.", fail: "Token B is missing.",
+        title: "Dim light on: a token in the shadow is seen", conditions: "The upper lamp's Bounce is at its default, with Dim light on, and the Player POV token stands in the upper room.",
+        expect: "Token B shows in the shadow to the right of the upper pillar.", pass: "Token B shows.", fail: "Token B is missing.",
         setup: [see(8, 5), AT_LAMPS], press: flip("Move the Player POV token into the lower room", [see(8, 11)], "Move the Player POV token back into the upper room", [see(8, 5)])
       },
       {
-        title: "Dim light off: it is hidden", did: "Moved the Player POV token into the lower room, where the lamp's Dim light is off.",
-        look: "The shadow to the right of the lower pillar.", pass: "No token shows there, and the shadow still looks lit.", fail: "Token C shows.",
+        title: "Dim light off: it is hidden", conditions: "The Player POV token stands in the lower room, where the lamp's Dim light is off.",
+        expect: "The shadow to the right of the lower pillar is faintly lit, and no token shows in it.", pass: "The shadow is lit and token C is hidden.", fail: "Token C shows.",
         setup: [see(8, 11), AT_LAMPS], press: flip("Move the Player POV token into the upper room", [see(8, 5)], "Move the Player POV token back into the lower room", [see(8, 11)])
       },
       {
-        title: "Strength previews as you drag", did: "Opened the upper lamp's sheet.", you: "Open the sheet's Penumbra part, find Bounce, and drag Strength from one end to the other.",
-        look: "The shadow to the right of the upper pillar while you drag.", pass: "It gets lighter and darker with the slider.", fail: "It changes only when you let go, or not at all.",
+        title: "Strength previews as you drag", conditions: "The upper lamp's sheet is open, and its Bounce is at its default.", you: "Open the sheet's Penumbra part, find Bounce, and drag Strength from one end to the other.",
+        expect: "The shadow to the right of the upper pillar gets lighter and darker as you drag.", pass: "It follows the slider.", fail: "It changes only when you let go, or not at all.",
         setup: [pan(6, 4.5, 0.42), LAMP_SHEET], press: flip("Close the lamp's sheet", [{ do: "close" }], "Open the lamp's sheet", [LAMP_SHEET])
       }
     ]
@@ -220,8 +220,8 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
     make: scene => place(scene, { Wall: [...box(3, 1, 10, 7), ...pillar(7, 3)], AmbientLight: [lamp("lamp", "Lamp – Shadow tint, Bounce off", 5, 3.5, { bounce: { mode: "off" }, shadows: { tint: "#3355aa" } })], Token: [viewer(8, 5), token("A", 4, 5)] }),
     baseline: [update("AmbientLight", "lamp", { "flags.penumbra.shadows.tint": "#3355aa" }), see(8, 5)],
     steps: [{
-      title: "A tinted shadow is blue", did: `Opened a room with a lamp whose shadows have a blue tint. Its Bounce is off. ${VIEW}`, you: compare("Remove the shadow tint"),
-      look: "The shadow to the right of the pillar.", pass: "It is dark blue.", fail: "It is black, grey or yellow.",
+      title: "A tinted shadow is blue", conditions: `The lamp's shadows have a blue tint, and its Bounce is off. ${VIEW}`, you: compare("Remove the shadow tint"),
+      expect: "The shadow to the right of the pillar is dark blue.", pass: "It is dark blue.", fail: "It is black, grey or yellow.",
       setup: [pan(4.6, 4.5)],
       press: flip("Remove the shadow tint", [update("AmbientLight", "lamp", { "flags.penumbra.shadows.tint": "" })], "Tint the shadows blue", [update("AmbientLight", "lamp", { "flags.penumbra.shadows.tint": "#3355aa" })])
     }]
@@ -230,8 +230,8 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
   const fog = {
     key: "fog", title: "Explored fog", data: { ...sceneData(15, 11), ...paleFloor, fog: { mode: CONST.FOG_EXPLORATION_MODES.INDIVIDUAL } }, make: rooms, baseline: [bounce(true), doorTo("doorA", OPEN), doorTo("doorB", OPEN), see(4, 4)],
     steps: [{
-      title: "Fog keeps what was seen", did: "Put the Player POV token in room 1, selected it, and opened both doors.", you: "Press the button: it moves the Player POV token through room 2 into room 3.",
-      look: "Room 1, behind the Player POV token.", pass: "It stays on the map as a dim grey picture, with no black lines across it.", fail: "Room 1 goes black, or black lines cross it.",
+      title: "Fog keeps what was seen", conditions: "The Player POV token is in room 1 and selected, and both doors are open.", you: "Press the button: it moves the Player POV token through room 2 into room 3.",
+      expect: "Room 1 stays on the map as a dim grey picture after the Player POV token leaves it.", pass: "The picture stays, with no black lines across it.", fail: "Room 1 goes black, or black lines cross it.",
       setup: [see(4, 4), AT_ROOMS],
       press: [{
         label: "Move the Player POV token into room 3", actions: [see(7, 4), see(10, 4)],
@@ -248,14 +248,14 @@ return \`${room}'s glow: \${lifts.find(l => l.light === \`door.\${door.id}\`)?.l
     key: "settings", title: "Settings windows", data: { ...sceneData(15, 11), ...paleFloor }, make: rooms, baseline: roomsBaseline,
     steps: [
       {
-        title: "Module settings preview live", did: "Opened Foundry's settings window.", you: "Choose Penumbra, find Bounce spread (default), and drag its slider from one end to the other. Then press the button.",
-        look: "The glow in room 2 while you drag.", pass: "It reaches further and less far with the slider, and returns to how it began when the settings window closes.", fail: "It changes only on saving, or not at all.",
+        title: "Module settings preview live", conditions: "Foundry's settings window is open. The Player POV token stands in room 2, and the door from room 1 is open.", you: "Choose Penumbra, find Bounce spread (default), and drag its slider from one end to the other. Then press the button.",
+        expect: "The glow in room 2 reaches further and less far as you drag, and returns to how it began when the settings window closes.", pass: "The glow follows the slider, then returns.", fail: "It changes only on saving, or not at all.",
         setup: [see(7, 4), pan(3.2, 2, 0.6), windowOf("settings")],
         press: CLOSE("settings", "settings")
       },
       {
-        title: "Scene configuration previews live", did: "Opened this scene's configuration.", you: "Open Environment, scroll to Penumbra's Bounce at the bottom, and drag the Strength slider from one end to the other. Then press the button.",
-        look: "The left part of room 1 while you drag.", pass: "It gets lighter and darker with the slider, and returns to how it began when the scene configuration window closes.", fail: "It changes only on saving, or not at all.",
+        title: "Scene configuration previews live", conditions: "This scene's configuration window is open. The Player POV token stands in room 1.", you: "Open Environment, scroll to Penumbra's Bounce at the bottom, and drag the Strength slider from one end to the other. Then press the button.",
+        expect: "The left part of room 1 gets lighter and darker as you drag, and returns to how it began when the window closes.", pass: "The light follows the slider, then returns.", fail: "It changes only on saving, or not at all.",
         setup: [pan(3.2, 2, 0.6), windowOf("sceneConfig")],
         press: CLOSE("scene configuration", "sceneConfig")
       }

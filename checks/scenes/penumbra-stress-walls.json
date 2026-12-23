@@ -94790,10 +94790,10 @@
         "steps": [
           {
             "title": "Every timed test",
-            "did": "Opened a scene of 3000 walls at mixed heights, with a directional light, three lamps, a spotlight and 13 tokens, and selected the Player POV token.",
+            "conditions": "The scene has 3000 walls at mixed heights, a directional light, three lamps, a spotlight and 13 tokens. The Player POV token is selected.",
             "you": "Press the button, then leave Foundry's window in front and touch nothing until the figures show. It takes about half a minute.",
-            "look": "The figures under the button. Before is the last run on this computer.",
-            "pass": "Every line at the top of the figures says Passed.",
+            "expect": "Every line at the top of the figures says Passed.",
+            "pass": "Every line says Passed.",
             "fail": "Any line says FAILED, or an error shows. The checks after this one run each test alone.",
             "setup": [
               {
@@ -94836,10 +94836,10 @@
           },
           {
             "title": "Time to draw a frame",
-            "did": "Opened a scene of 3000 walls at mixed heights, with a directional light, three lamps, a spotlight and 13 tokens, and selected the Player POV token.",
+            "conditions": "The scene has 3000 walls at mixed heights, a directional light, three lamps, a spotlight and 13 tokens. The Player POV token is selected.",
             "you": "Press the button, then leave Foundry's window in front and touch nothing until the figures show.",
-            "look": "The figures under the button. Before is the last run on this computer. The graphics card's time is counted.",
-            "pass": "The lines at the top say Passed. A frame at rest takes under 16.7 ms, which 60 frames a second needs.",
+            "expect": "A frame at rest takes under 16.7 ms, which 60 frames a second needs, with the graphics card's time counted.",
+            "pass": "The lines at the top of the figures say Passed.",
             "fail": "A line says FAILED.",
             "setup": [
               {
@@ -94882,10 +94882,10 @@
           },
           {
             "title": "Time to rebuild lights",
-            "did": "Opened a scene of 3000 walls at mixed heights, with a directional light, three lamps, a spotlight and 13 tokens, and selected the Player POV token.",
+            "conditions": "The scene has 3000 walls at mixed heights, a directional light, three lamps, a spotlight and 13 tokens. The Player POV token is selected.",
             "you": "Press the button, then leave Foundry's window in front and touch nothing until the figures show.",
-            "look": "The figures under the button. Before is the last run on this computer.",
-            "pass": "The line at the top says Passed, and no figure is well above Before.",
+            "expect": "No figure is well above the one under Before, the last run on this computer.",
+            "pass": "The figures are close to Before, and the line at the top says Passed.",
             "fail": "The line says FAILED, or a figure has grown by more than a quarter on a computer doing nothing else.",
             "setup": [
               {
@@ -94928,10 +94928,10 @@
           },
           {
             "title": "A token sliding 30 squares",
-            "did": "Opened a scene of 3000 walls at mixed heights, with a directional light, three lamps, a spotlight and 13 tokens, and selected the Player POV token.",
+            "conditions": "The scene has 3000 walls at mixed heights, a directional light, three lamps, a spotlight and 13 tokens. The Player POV token is selected.",
             "you": "Press the button, then leave Foundry's window in front and touch nothing until the figures show.",
-            "look": "The Player POV token as it slides, then the figures. Before is the last run on this computer.",
-            "pass": "The slide looks smooth and the lines at the top say Passed.",
+            "expect": "The Player POV token slides 30 squares without a stutter.",
+            "pass": "The slide has no stutter, and the lines at the top of the figures say Passed.",
             "fail": "The slide stutters, or a line says FAILED.",
             "setup": [
               {
@@ -94974,10 +94974,10 @@
           },
           {
             "title": "Selecting and raising a token",
-            "did": "Opened a scene of 3000 walls at mixed heights, with a directional light, three lamps, a spotlight and 13 tokens, and selected the Player POV token.",
+            "conditions": "The scene has 3000 walls at mixed heights, a directional light, three lamps, a spotlight and 13 tokens. The Player POV token is selected.",
             "you": "Press the button, then leave Foundry's window in front and touch nothing until the figures show.",
-            "look": "The figures under the button. Before is the last run on this computer.",
-            "pass": "The lines at the top say Passed: no light is rebuilt that keeps its shape.",
+            "expect": "The lines at the top of the figures say Passed: no light is rebuilt that keeps its shape.",
+            "pass": "Every line says Passed.",
             "fail": "A line says FAILED: lights were rebuilt for nothing.",
             "setup": [
               {

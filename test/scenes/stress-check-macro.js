@@ -46,10 +46,9 @@
 
   const run = (label, ...names) => [{ label, js: `const { run } = await import("/modules/penumbra/checks/stress.js");\nreturn run(${names.map(name => `"${name}"`).join(", ")});` }];
   const WAIT = "Press the button, then leave Foundry's window in front and touch nothing until the figures show.";
-  const READ = "The figures under the button. Before is the last run on this computer.";
   const features = FEATURES.map(key => ({ do: "setting", key: `penumbra.${key}.enabled`, value: true, reload: true }));
   const setup = [...features, { do: "pan", x: sq(35), y: sq(50), scale: 0.5 }];
-  const DID = "Opened a scene of 3000 walls at mixed heights, with a directional light, three lamps, a spotlight and 13 tokens, and selected the Player POV token.";
+  const CONDITIONS = "The scene has 3000 walls at mixed heights, a directional light, three lamps, a spotlight and 13 tokens. The Player POV token is selected.";
 
   const stress = {
     key: "walls", title: "3000 walls",
@@ -74,28 +73,28 @@
     baseline: [{ do: "viewer", id: "viewer", x: sq(START[0]), y: sq(START[1]) }],
     steps: [
       {
-        title: "Every timed test", did: DID, you: `${WAIT} It takes about half a minute.`, look: READ,
-        pass: "Every line at the top of the figures says Passed.", fail: "Any line says FAILED, or an error shows. The checks after this one run each test alone.",
+        title: "Every timed test", conditions: CONDITIONS, you: `${WAIT} It takes about half a minute.`, expect: "Every line at the top of the figures says Passed.",
+        pass: "Every line says Passed.", fail: "Any line says FAILED, or an error shows. The checks after this one run each test alone.",
         setup, run: run("Run every test")
       },
       {
-        title: "Time to draw a frame", did: DID, you: WAIT, look: `${READ} The graphics card's time is counted.`,
-        pass: "The lines at the top say Passed. A frame at rest takes under 16.7 ms, which 60 frames a second needs.", fail: "A line says FAILED.",
+        title: "Time to draw a frame", conditions: CONDITIONS, you: WAIT, expect: "A frame at rest takes under 16.7 ms, which 60 frames a second needs, with the graphics card's time counted.",
+        pass: "The lines at the top of the figures say Passed.", fail: "A line says FAILED.",
         setup, run: run("Time the frames", "frames")
       },
       {
-        title: "Time to rebuild lights", did: DID, you: WAIT, look: READ,
-        pass: "The line at the top says Passed, and no figure is well above Before.", fail: "The line says FAILED, or a figure has grown by more than a quarter on a computer doing nothing else.",
+        title: "Time to rebuild lights", conditions: CONDITIONS, you: WAIT, expect: "No figure is well above the one under Before, the last run on this computer.",
+        pass: "The figures are close to Before, and the line at the top says Passed.", fail: "The line says FAILED, or a figure has grown by more than a quarter on a computer doing nothing else.",
         setup, run: run("Time the lights", "rebuilds")
       },
       {
-        title: "A token sliding 30 squares", did: DID, you: WAIT, look: `The Player POV token as it slides, then the figures. Before is the last run on this computer.`,
-        pass: "The slide looks smooth and the lines at the top say Passed.", fail: "The slide stutters, or a line says FAILED.",
+        title: "A token sliding 30 squares", conditions: CONDITIONS, you: WAIT, expect: "The Player POV token slides 30 squares without a stutter.",
+        pass: "The slide has no stutter, and the lines at the top of the figures say Passed.", fail: "The slide stutters, or a line says FAILED.",
         setup, run: run("Slide the token", "slide")
       },
       {
-        title: "Selecting and raising a token", did: DID, you: WAIT, look: READ,
-        pass: "The lines at the top say Passed: no light is rebuilt that keeps its shape.", fail: "A line says FAILED: lights were rebuilt for nothing.",
+        title: "Selecting and raising a token", conditions: CONDITIONS, you: WAIT, expect: "The lines at the top of the figures say Passed: no light is rebuilt that keeps its shape.",
+        pass: "Every line says Passed.", fail: "A line says FAILED: lights were rebuilt for nothing.",
         setup, run: run("Select and raise the token", "select")
       }
     ]

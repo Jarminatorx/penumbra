@@ -3,8 +3,8 @@ import { buildScene, test, expect } from 'foundry-test';
 
 const IMPORTED = 'Imported checks';
 // importAll() makes a folder of its own, named after the compendium.
-const PACK_FOLDER = 'Penumbra Check Scenes';
-const FOLDERS = ['Penumbra – Bounce', 'Penumbra – Lights and shadows', 'Penumbra – Volumetrics', 'Penumbra – Judgment Calls', 'Penumbra – Stress', IMPORTED, PACK_FOLDER];
+const PACK_FOLDER = 'Penumbra Test Scenes';
+const FOLDERS = ['Penumbra – Bounce', 'Penumbra – Lights and shadows', 'Penumbra – Volumetrics', 'Penumbra – Judgment Calls', 'Penumbra – Roofs', 'Penumbra – Stress', IMPORTED, PACK_FOLDER];
 
 test.use({ launchOptions: { args: process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : [] } });
 
@@ -29,14 +29,15 @@ test.afterEach(async ({ gmPage }) => {
 
 const panelOf = (page) => {
   const panel = page.locator('#guided-test');
-  const settled = async (picked) => {
-    await expect(panel.locator('.gt-picked')).toHaveText(picked);
+  const settled = async (label, title) => {
+    await expect(panel.locator('.gt-where')).toHaveText(new RegExp(`^${label}\\. `));
+    await expect(panel.locator('.gt-heading h2')).toHaveText(title);
     await expect(panel.locator('.gt-busy')).toHaveCount(0);
   };
   const show = async (label, title) => {
     await panel.locator('.gt-picker').click();
-    await panel.locator('.gt-show', { hasText: title }).click();
-    await settled(`${label} · ${title}`);
+    await panel.locator('.gt-menu .gt-show', { hasText: title }).click();
+    await settled(label, title);
   };
   return { panel, settled, show };
 };
@@ -46,7 +47,6 @@ test("the Bounce test's panel walks its scenes and sets each one up", async ({ g
   await gmPage.waitForFunction(() => !canvas.loading && (canvas.ready || !game.scenes.viewed));
   await buildScene(gmPage, fileURLToPath(new URL('../scenes/bounce-check-macro.js', import.meta.url)));
   const { panel, settled, show } = panelOf(gmPage);
-  await expect(panel.locator('.gt-item')).toHaveCount(20);
   const state = () => gmPage.evaluate(() => {
     const marked = (type, mark) => canvas.scene.getEmbeddedCollection(type).find((d) => d.flags['guided-test']?.id === mark);
     const viewer = marked('Token', 'viewer');
@@ -58,8 +58,7 @@ test("the Bounce test's panel walks its scenes and sets each one up", async ({ g
     };
   });
 
-  await panel.locator('.gt-go').click();
-  await settled('1a · Shut door keeps the room black');
+  await settled('1a', 'Shut door keeps the room black');
   const shut = await state();
   await show('1b', 'Open door lights the whole room');
   await gmPage.waitForTimeout(1000);
@@ -80,16 +79,21 @@ test("the Bounce test's panel walks its scenes and sets each one up", async ({ g
   await panel.locator('.gt-press', { hasText: 'Turn the daylight back' }).click();
   await expect.poll(async () => (await state()).rotation).toBe(0);
 
-  await panel.locator('.gt-verdict.pass').click();
-  await settled("4a · A lamp's bounce lifts a shadow");
+  await panel.getByRole('button', { name: 'Pass with note' }).click();
+  await panel.locator('.gt-note').fill('It turns smoothly.');
+  await panel.getByRole('button', { name: 'Next check' }).click();
+  await settled('4a', "A lamp's bounce lifts a shadow");
   expect(await state()).toMatchObject({ scene: 'Lamps' });
-  await expect(panel.locator('.gt-count')).toHaveText('1 of 20 answered');
+  await panel.locator('.gt-picker').click();
+  await panel.locator('.gt-menu .gt-show', { hasText: 'Test results' }).click();
+  await expect(panel.locator('.gt-results .gt-item')).toHaveCount(20);
+  await expect(panel.locator('.gt-counts')).toHaveText('1 passed, 19 unanswered');
   const { checks } = await gmPage.evaluate(() => game.modules.get('guided-test').api.report());
-  expect(checks.filter((c) => c.result !== 'unchecked')).toEqual([{ label: '3b', scene: 'Low wall in daylight', title: 'The lift turns with the light', result: 'pass' }]);
+  expect(checks.filter((c) => c.result !== 'unchecked')).toMatchObject([{ label: '3b', scene: 'Low wall in daylight', title: 'The lift turns with the light', conditions: expect.any(String), result: 'pass', note: 'It turns smoothly.' }]);
   expect(errors).toEqual([]);
 });
 
-test('the Penumbra Test Scenes compendium holds its five tests, ready to walk', async ({ gmPage }) => {
+test('the Penumbra Test Scenes compendium holds its six tests, ready to walk', async ({ gmPage }) => {
   await gmPage.waitForFunction(() => !canvas.loading && (canvas.ready || !game.scenes.viewed));
   const imported = await gmPage.evaluate(async (name) => {
     const parent = await Folder.create({ name, type: 'Scene' });
@@ -100,13 +104,15 @@ test('the Penumbra Test Scenes compendium holds its five tests, ready to walk', 
     const lost = buttons.flatMap(({ scene, side }) => side.actions.filter((a) => ['update', 'viewer', 'sheet'].includes(a.do) && !marked(scene, { type: a.type ?? 'Token', id: a.id })).map(() => `${scene.name}: ${side.label}`));
     return { scenes: scenes.length, spots, buttons: buttons.length, lost };
   }, IMPORTED);
-  expect(imported).toEqual({ scenes: 21, spots: [true, true, true, true, true], buttons: 80, lost: [] });
+  expect(imported).toEqual({ scenes: 22, spots: [true, true, true, true, true, true], buttons: 102, lost: [] });
   await gmPage.waitForFunction(() => !canvas.loading);
   await gmPage.evaluate(() => game.scenes.getName('Light at a moving door').view());
-  const { panel, show } = panelOf(gmPage);
+  const { panel, settled, show } = panelOf(gmPage);
+  const runTest = panel.locator('.gt-part .gt-small', { hasText: 'Run test' });
   await expect(panel.locator('.window-title')).toHaveText('Penumbra – Lights and shadows');
+  await settled('3a', 'Shut door');
   await show('3b', 'Opening door');
-  await expect(panel.locator('.gt-again')).toHaveCount(0);
+  await expect(runTest).toHaveCount(0);
   const door = () => gmPage.evaluate(() => canvas.scene.walls.find((w) => w.flags['guided-test']?.id === 'door').ds);
   expect(await door()).toBe(0);
   await panel.locator('.gt-press', { hasText: 'Open the door' }).click();
@@ -114,7 +120,7 @@ test('the Penumbra Test Scenes compendium holds its five tests, ready to walk', 
   await panel.locator('.gt-press', { hasText: 'Shut the door' }).click();
   await expect.poll(door).toBe(0);
   await show('4a', 'Global light casts no shadow');
-  await expect(panel.locator('.gt-again')).toHaveText('Run test');
+  await expect(runTest).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -131,7 +137,7 @@ test("the performance panel's list of tests imports a test and opens its checks"
   // Slow Doors, on in the shared test world, may list its own.
   expect(listed.filter(([label]) => ['Speed tests', 'Penumbra'].includes(label))).toEqual([
     ['Speed tests', ['Stress (5 checks)']],
-    ['Penumbra', [expect.stringMatching(/^Bounce \(/), expect.stringMatching(/^Judgment Calls \(/), expect.stringMatching(/^Lights and shadows \(/), expect.stringMatching(/^Volumetrics \(/)]],
+    ['Penumbra', [expect.stringMatching(/^Bounce \(/), expect.stringMatching(/^Judgment Calls \(/), expect.stringMatching(/^Lights and shadows \(/), expect.stringMatching(/^Roofs \(/), expect.stringMatching(/^Volumetrics \(/)]],
   ]);
   // The panel draws itself again each second; the choice has to outlast that.
   await perf.getByLabel('Tests').selectOption('Penumbra – Volumetrics');
@@ -141,12 +147,11 @@ test("the performance panel's list of tests imports a test and opens its checks"
   const { panel, settled } = panelOf(gmPage);
   await expect(panel.locator('.window-title')).toHaveText('Penumbra – Lights and shadows', { timeout: 20_000 });
   expect(await gmPage.evaluate(() => [canvas.scene.name, canvas.scene.folder.name, game.scenes.filter((s) => s.folder === canvas.scene.folder).length])).toEqual(['Mist round a lamp', 'Penumbra – Lights and shadows', 7]);
-  await panel.locator('.gt-go').click();
-  await settled('1a · The shadow has a soft edge');
+  await settled('1a', 'The shadow has a soft edge');
 
   await gmPage.evaluate(() => foundry.applications.instances.get('guided-test').minimize());
   await choose();
-  await expect(panel.locator('.gt-picked')).toBeVisible();
+  await expect(panel.locator('.gt-heading h2')).toBeVisible();
   expect(await gmPage.evaluate(() => game.scenes.filter((s) => s.folder?.name === 'Penumbra – Lights and shadows').length)).toBe(7);
   await perf.locator('[data-action="close"]').click();
   expect(errors).toEqual([]);

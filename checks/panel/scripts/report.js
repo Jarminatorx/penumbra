@@ -1,4 +1,4 @@
-import { FLAG, answerOf, checksOf, entriesOf, splitKey, testOf, testScenes } from "./steps.js";
+import { FLAG, answerOf, checksOf, conditionsOf, entriesOf, noteOf, splitKey, tally, testOf, testScenes } from "./steps.js";
 
 function moduleVersion(id) {
   const mod = game.modules.get(id);
@@ -38,10 +38,12 @@ export function checkState({ modules = [], settings = [], calls = [] } = {}) {
 
 function checkRow(entry) {
   const { scene, index, step, label } = entry;
-  const { notes, outputs } = checksOf(scene);
+  const { outputs } = checksOf(scene);
+  const note = noteOf(entry);
   return {
-    label, scene: scene.name, title: step.title, result: answerOf(entry) ?? "unchecked",
-    ...(notes?.[index] ? { note: notes[index] } : {}),
+    label, scene: scene.name, title: step.title, conditions: conditionsOf(step), ...(step.you ? { you: step.you } : {}),
+    expect: step.expect ?? step.look, passIf: step.pass, failIf: step.fail, result: answerOf(entry) ?? "unchecked",
+    ...(note ? { note } : {}),
     ...(outputs?.[index] ? { outputs: outputs[index] } : {}),
   };
 }
@@ -49,7 +51,14 @@ function checkRow(entry) {
 export function report(test = testOf(canvas.scene)) {
   const scenes = testScenes(game.scenes, test);
   if (!scenes.length) throw new Error(`no scene of the guided test "${test}"`);
-  return { test, state: checkState(checksOf(scenes[0]).report), checks: entriesOf(scenes).map(checkRow) };
+  const entries = entriesOf(scenes);
+  const { total, done, failed } = tally(entries);
+  return {
+    test, counts: { passed: done - failed, failed, unchecked: total - done },
+    state: checkState(checksOf(scenes[0]).report), checks: entries.map(checkRow),
+  };
 }
+
+export const reportText = test => JSON.stringify(report(test), null, 2);
 
 export const reports = () => [...new Set(game.scenes.map(testOf).filter(Boolean))].map(report);

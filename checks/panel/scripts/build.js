@@ -1,3 +1,4 @@
+import { holdPanel } from "./copies.js";
 import { FLAG, checksOf, testProblems, testScenes } from "./steps.js";
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -27,7 +28,7 @@ async function buildOne({ test, report, folder, order }, { key, title, data, mak
 
 /**
  * Build a guided test: a folder named for it, holding one scene for each subject. With `only`, build that scene again and
- * leave the others with their answers. Answers the scene to show first and every scene built.
+ * leave the others with their answers. Shows the first scene built, and answers it and every other.
  */
 export async function buildTest({ test, report = {}, scenes }, only = null) {
   const problems = testProblems(scenes);
@@ -35,11 +36,16 @@ export async function buildTest({ test, report = {}, scenes }, only = null) {
   const wanted = scenes.filter(s => !only || s.key === only);
   if (!wanted.length) throw new Error(`${test} has no scene "${only}". Its scenes: ${scenes.map(s => s.key).join(", ")}`);
 
+  return holdPanel(() => buildScenes({ test, report, scenes }, wanted));
+}
+
+async function buildScenes({ test, report, scenes }, wanted) {
   const folder = game.folders.find(f => f.type === "Scene" && f.name === test) ?? await Folder.create({ name: test, type: "Scene" });
   const kept = new Set(scenes.filter(s => !wanted.includes(s)).map(s => s.key));
   await Scene.deleteDocuments(testScenes(game.scenes, test).filter(s => !kept.has(checksOf(s).key)).map(s => s.id));
 
   const built = [];
   for (const scene of wanted) built.push(await buildOne({ test, report, folder, order: scenes.indexOf(scene) }, scene));
+  await viewScene(built[0]);
   return { test, scene: built[0].id, scenes: built.map(s => s.id) };
 }

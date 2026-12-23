@@ -92,9 +92,9 @@
         "steps": [
           {
             "title": "A beam with Spot on",
-            "did": "Opened a scene with one pink spotlight, at the mark “Light”, aimed up and to the right at “Target”. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
-            "look": "The floor to the left of “Light”.",
-            "pass": "It is black: all the pink light falls on the side of “Target”.",
+            "conditions": "One pink spotlight at “Light” aims up and to the right at “Target”, and the Spot feature is on. You look through the Player POV token, which has no darkvision: a hard black wedge behind a pillar or wall is what that token cannot see.",
+            "expect": "The floor to the left of “Light” is black.",
+            "pass": "All the pink light falls on the side of “Target”.",
             "fail": "Pink light falls to the left of “Light” too.",
             "setup": [
               {
@@ -125,9 +125,9 @@
           },
           {
             "title": "A round lamp with Spot off",
-            "did": "Switched the Spot feature off for the world and reloaded the page.",
-            "look": "The floor to the left of “Light”.",
-            "pass": "It is lit pink: the light is now a round pool with “Light” at its centre.",
+            "conditions": "The Spot feature is off for the world, so Foundry draws the spotlight as a round lamp.",
+            "expect": "The floor to the left of “Light” is lit pink.",
+            "pass": "It is pink: the light is a round pool with “Light” at its centre.",
             "fail": "It is still black, or the pool is not centred on “Light”.",
             "setup": [
               {
@@ -158,10 +158,10 @@
           },
           {
             "title": "Its mist is round too",
-            "did": "Switched the light's blue mist on, with Spot still off.",
+            "conditions": "The Spot feature is off for the world, and the light's blue mist is on.",
             "you": "Look, then press Turn the mist off to compare.",
-            "look": "The air to the left of “Light”.",
-            "pass": "Blue haze drifts there as it does on the right.",
+            "expect": "Blue haze drifts to the left of “Light” as it does to the right.",
+            "pass": "The haze lies on both sides of “Light”.",
             "fail": "The haze lies only on the side of “Target”, in the shape of the old beam.",
             "setup": [
               {
@@ -246,9 +246,9 @@
           },
           {
             "title": "Its target gives no light",
-            "did": "Switched the spotlight itself off, with Spot still off. Its target stays on the map.",
+            "conditions": "The Spot feature is off for the world, and the spotlight itself is off. Its target stays on the map.",
             "you": "Look, then press Turn the spotlight on to compare.",
-            "look": "The floor round the mark “Target”.",
+            "expect": "The floor round “Target” is black.",
             "pass": "It is black.",
             "fail": "A dim pool of light lies round “Target”.",
             "setup": [

@@ -85,10 +85,10 @@
         "steps": [
           {
             "title": "Shut door",
-            "did": "Opened a room cut in two by a wall with a door. A lamp, a blue spotlight and a torch bearer stand north of the wall. The door is shut. You look through the Player POV token, south of the wall, which has no darkvision.",
+            "conditions": "A lamp, a blue spotlight and a torch bearer stand north of the wall, and the door in it is shut. You look through the Player POV token, south of the wall, which has no darkvision.",
             "you": "Look while the door is shut. Open the door lets the light in, and Shut the door stops it again.",
-            "look": "The floor south of the wall.",
-            "pass": "With the door shut, the whole south half is black.",
+            "expect": "The floor south of the wall is black while the door is shut.",
+            "pass": "The whole south half is black.",
             "fail": "Any light shows south of the shut door.",
             "setup": [
               {
@@ -147,10 +147,10 @@
           },
           {
             "title": "Opening door",
-            "did": "Shut the door.",
+            "conditions": "The door is shut, and all the lights are north of the wall.",
             "you": "Press Open the door and watch it for four seconds.",
-            "look": "The floor on the far side of the moving panel, south of the wall.",
-            "pass": "Light comes in only through the gap: the floor behind the panel stays dark, and its edge turns with the panel.",
+            "expect": "As the door opens, light reaches the floor south of the wall only through the gap.",
+            "pass": "The floor behind the panel stays dark, and its edge turns with the panel.",
             "fail": "Light shines through the panel, or the lit floor jumps when the door starts or stops.",
             "setup": [
               {
@@ -209,10 +209,10 @@
           },
           {
             "title": "Closing door",
-            "did": "Opened the door.",
+            "conditions": "The door is open, and all the lights are north of the wall.",
             "you": "Wait until the door stands open, four seconds. Press Shut the door and watch it.",
-            "look": "The floor south of the doorway in the last half second before the door is shut.",
-            "pass": "The light narrows with the gap and is gone as the gap closes.",
+            "expect": "The light on the floor south of the doorway narrows with the gap and is gone as the gap closes.",
+            "pass": "No glow stays in the last half second before the door is shut.",
             "fail": "A faint glow stays on the floor while the door is all but shut, then goes out at once when it stops. This is issue #14, open when this check was written.",
             "setup": [
               {
