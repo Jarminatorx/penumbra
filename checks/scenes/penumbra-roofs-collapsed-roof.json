@@ -591,6 +591,157 @@
       "hidden": false,
       "locked": false,
       "_key": "!scenes.lights!64dt2bKAYIc4fq9H.1NjsIVFa9bxwid2K"
+    },
+    {
+      "name": "Lamp",
+      "x": 650,
+      "y": 250,
+      "config": {
+        "dim": 70,
+        "bright": 35,
+        "color": "#ffcf8a",
+        "alpha": 0.4,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "guided-test": {
+          "id": "lamp"
+        }
+      },
+      "_id": "Rn8nKFNsjB09LADa",
+      "elevation": 25,
+      "levels": [],
+      "rotation": 0,
+      "walls": true,
+      "vision": false,
+      "hidden": true,
+      "locked": false,
+      "_key": "!scenes.lights!64dt2bKAYIc4fq9H.Rn8nKFNsjB09LADa"
+    },
+    {
+      "_id": "zIGthRGzT7PpVsmJ",
+      "name": "Spotlight target (1)",
+      "x": 650,
+      "y": 600,
+      "elevation": 0,
+      "walls": false,
+      "vision": false,
+      "config": {
+        "bright": 0,
+        "dim": 5,
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "color": null,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "spot": {
+            "role": "target"
+          }
+        }
+      },
+      "levels": [
+        "defaultLevel0000"
+      ],
+      "rotation": 0,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!64dt2bKAYIc4fq9H.zIGthRGzT7PpVsmJ"
+    },
+    {
+      "_id": "6txBxtTIDOBZA1ML",
+      "name": "Spotlight",
+      "x": 650,
+      "y": 250,
+      "elevation": 25,
+      "walls": true,
+      "vision": false,
+      "config": {
+        "bright": 5,
+        "dim": 10,
+        "color": "#ff9fd0",
+        "alpha": 0.5,
+        "negative": false,
+        "priority": 0,
+        "angle": 360,
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "spot": {
+            "role": "source",
+            "targetId": "zIGthRGzT7PpVsmJ",
+            "cone": 50,
+            "penumbra": 6,
+            "dropoff": 2,
+            "falloff": 0.5,
+            "range": 300,
+            "pool": "bright",
+            "dim": null
+          }
+        },
+        "guided-test": {
+          "id": "spot"
+        }
+      },
+      "levels": [
+        "defaultLevel0000"
+      ],
+      "rotation": 0,
+      "hidden": true,
+      "locked": false,
+      "_key": "!scenes.lights!64dt2bKAYIc4fq9H.6txBxtTIDOBZA1ML"
     }
   ],
   "notes": [],
@@ -900,6 +1051,12 @@
             "reload": true
           },
           {
+            "do": "setting",
+            "key": "penumbra.spot.enabled",
+            "value": true,
+            "reload": true
+          },
+          {
             "do": "update",
             "type": "Wall",
             "id": "north",
@@ -956,7 +1113,48 @@
             "type": "AmbientLight",
             "id": "sun",
             "changes": {
-              "rotation": 0
+              "rotation": 0,
+              "flags": {
+                "penumbra": {
+                  "directional": {
+                    "altitude": 45
+                  }
+                }
+              }
+            }
+          },
+          {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "sun",
+            "changes": {
+              "hidden": false
+            }
+          },
+          {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "lamp",
+            "changes": {
+              "hidden": true
+            }
+          },
+          {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "spot",
+            "changes": {
+              "hidden": true
+            }
+          },
+          {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "lamp",
+            "changes": {
+              "x": 650,
+              "y": 250,
+              "elevation": 25
             }
           },
           {
@@ -1155,7 +1353,14 @@
                     "type": "AmbientLight",
                     "id": "sun",
                     "changes": {
-                      "rotation": 30
+                      "rotation": 30,
+                      "flags": {
+                        "penumbra": {
+                          "directional": {
+                            "altitude": 45
+                          }
+                        }
+                      }
                     }
                   }
                 ],
@@ -1167,11 +1372,49 @@
                       "type": "AmbientLight",
                       "id": "sun",
                       "changes": {
-                        "rotation": 0
+                        "rotation": 0,
+                        "flags": {
+                          "penumbra": {
+                            "directional": {
+                              "altitude": 45
+                            }
+                          }
+                        }
                       }
                     }
                   ]
                 }
+              }
+            ]
+          },
+          {
+            "title": "No faint line under a low moon",
+            "did": "Lowered the moon from 45° to 25° and turned it by 30°, so the shadows are longer.",
+            "you": "Look.",
+            "look": "The dark floor inside the house, and Player POV.",
+            "pass": "The dark is even, with no faint line where the shadow of the walls meets that of the roof.",
+            "fail": "A thin line of light crosses the dark floor or Player POV.",
+            "setup": [
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "sun",
+                "changes": {
+                  "rotation": 30,
+                  "flags": {
+                    "penumbra": {
+                      "directional": {
+                        "altitude": 25
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "do": "pan",
+                "x": 520,
+                "y": 600,
+                "scale": 0.85
               }
             ]
           },
@@ -1233,6 +1476,220 @@
                       "top": 1000
                     }
                   }
+                }
+              },
+              {
+                "do": "pan",
+                "x": 520,
+                "y": 600,
+                "scale": 0.85
+              }
+            ],
+            "press": [
+              {
+                "label": "Take the roof away",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Region",
+                    "id": "roof",
+                    "changes": {
+                      "hidden": true
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Put the roof back",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Region",
+                      "id": "roof",
+                      "changes": {
+                        "hidden": false
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "A lamp over the roof",
+            "did": "Switched the moon off and a lamp on. It hangs just north of the house, 25 ft up, well over the roof.",
+            "you": "Look, then press Take the roof away to compare.",
+            "look": "The floor inside the house, and the three tokens.",
+            "pass": "One patch is lit, larger than the hole, and the rest of the floor inside is black. A and C show, and B does not until the roof is away.",
+            "fail": "The whole floor is lit, no patch shows, or B shows under the roof.",
+            "setup": [
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "sun",
+                "changes": {
+                  "hidden": true
+                }
+              },
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "lamp",
+                "changes": {
+                  "hidden": false
+                }
+              },
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "spot",
+                "changes": {
+                  "hidden": true
+                }
+              },
+              {
+                "do": "pan",
+                "x": 520,
+                "y": 600,
+                "scale": 0.85
+              }
+            ],
+            "press": [
+              {
+                "label": "Take the roof away",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Region",
+                    "id": "roof",
+                    "changes": {
+                      "hidden": true
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Put the roof back",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Region",
+                      "id": "roof",
+                      "changes": {
+                        "hidden": false
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "A lamp under the roof",
+            "did": "Moved the lamp into the house, 5 ft up, under the hole.",
+            "you": "Look, then press Take the roof away to compare.",
+            "look": "The floor inside the house, and token C on the roof.",
+            "pass": "The floor is lit as in any room, and A and B show. C does not show until the roof is away.",
+            "fail": "The roof darkens the floor, or C shows on top of the roof.",
+            "setup": [
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "sun",
+                "changes": {
+                  "hidden": true
+                }
+              },
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "lamp",
+                "changes": {
+                  "hidden": false
+                }
+              },
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "spot",
+                "changes": {
+                  "hidden": true
+                }
+              },
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "lamp",
+                "changes": {
+                  "x": 650,
+                  "y": 450,
+                  "elevation": 5
+                }
+              },
+              {
+                "do": "pan",
+                "x": 520,
+                "y": 600,
+                "scale": 0.85
+              }
+            ],
+            "press": [
+              {
+                "label": "Take the roof away",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Region",
+                    "id": "roof",
+                    "changes": {
+                      "hidden": true
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Put the roof back",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Region",
+                      "id": "roof",
+                      "changes": {
+                        "hidden": false
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "A spotlight over the roof",
+            "did": "Switched the lamp off and a pink spotlight on. It hangs where the lamp did and points down through the hole.",
+            "you": "Look, then press Take the roof away to compare.",
+            "look": "The floor inside the house.",
+            "pass": "The spotlight's round pool shows only where the hole lets it in, with straight sides. With the roof away the whole pool shows.",
+            "fail": "The whole pool shows with the roof there, or none of it does.",
+            "setup": [
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "sun",
+                "changes": {
+                  "hidden": true
+                }
+              },
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "lamp",
+                "changes": {
+                  "hidden": true
+                }
+              },
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "spot",
+                "changes": {
+                  "hidden": false
                 }
               },
               {

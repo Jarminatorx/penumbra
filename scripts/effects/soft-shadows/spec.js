@@ -1,5 +1,6 @@
 import { MIN_TEXEL, texelFactor } from "../../core/soft-shadows/geometry.js";
 import { sourceRadius, lightSources } from "../../host/scene/lights.js";
+import { lightSurfaces } from "../../host/scene/surfaces.js";
 import { lightHeights } from "../../host/walls/heights.js";
 import { quality } from "../../host/settings/quality.js";
 import { describeLight } from "../../light/descriptor.js";
@@ -8,7 +9,7 @@ import { KEY } from "./state.js";
 import { gridSize } from "../../host/scene/canvas.js";
 
 // Soft Shadows' view of a light; a type adjusts it through its softSpec. Lengths (x, y, bulb, range, radius, rect) are scene px.
-// surfaces are what stands over its floor and stops it (host/scene/surfaces.js); a type that casts their shadows fills them.
+// surfaces are what lies between its bulb and its floor and stops it (host/scene/surfaces.js); a type may give its own.
 // heights.z null means walls stand full height; followView covers only the part of rect in view and redraws as the view moves.
 export function softSpec(source) {
   const cfg = lightConfig(source);
@@ -18,12 +19,27 @@ export function softSpec(source) {
     bulb: Math.min(cfg.size * gridSize(), 0.95 * r),
     heights: lightHeights(source),
     rect: [x - r, y - r, 2 * r, 2 * r], maxTexels: maskMaxTexels(),
-    lit: null, detect: "reach", hull: false, skipBounds: false, surfaces: []
+    lit: null, detect: "reach", hull: false, skipBounds: false, surfaces: null
   };
   const typeSpec = describeLight(source).softSpec;
   const spec = typeSpec ? { ...base, ...typeSpec(base, cfg) } : base;
+  spec.surfaces ??= roofsBelow(source, spec);
   // A mask that follows the view takes its density from maxTexels.
   return spec.followView ? fitToView({ ...spec, texel: quality().maskTexel }) : { ...spec, texel: zoomTexel(spec.rect) };
+}
+
+// The surfaces a lamp shines down on. As in Foundry's rules, a lamp level with one is above it. A token's light falls on
+// the floor the token stands on, so nothing lies between.
+function roofsBelow(source, { x: lampX, y: lampY, heights: { z, floor, isToken }, rect: [rx, ry, rw, rh] }) {
+  if (z === null || isToken) return [];
+  // A ray from the lit area to the lamp may cross a roof anywhere between; a spotlight's pool lies off to one side.
+  const left = Math.min(lampX, rx), right = Math.max(lampX, rx + rw), top = Math.min(lampY, ry), bottom = Math.max(lampY, ry + rh);
+  const near = ring => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < ring.length; i += 2) { x0 = Math.min(x0, ring[i]); x1 = Math.max(x1, ring[i]); y0 = Math.min(y0, ring[i + 1]); y1 = Math.max(y1, ring[i + 1]); }
+    return x1 > left && x0 < right && y1 > top && y0 < bottom;
+  };
+  return lightSurfaces(source.level ?? canvas.level).filter(s => s.elevation > floor && s.elevation <= z && s.rings.some(near));
 }
 
 // maskTexel is a size on screen in CSS px; a mask out of view is never finer than at zoom 1.

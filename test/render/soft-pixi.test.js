@@ -813,6 +813,22 @@ describe("roofs over a closed room", () => {
     expect(result.roofs.seen.hole).toBeGreaterThan(0.95);
     expect(result.roofs.seen.solid).toBe(0);
   });
+  test.each(["lamp", "spot"])("a %s over the roof: the picture is the lit share, shadow, patch and soft edges", which => {
+    const { roofs, lit, dark, between, badCount, bad } = result.roofs[which];
+    expect(roofs).toBe(1);
+    expect(Math.min(lit, dark, between)).toBeGreaterThan(50);
+    expect(badCount, JSON.stringify(bad)).toBe(0);
+  });
+  test("a lamp over the roof lights tokens on it and under its hole, within its reach", () => {
+    expect(result.roofs.lamp.tokens).toEqual({ hole: true, solid: false, island: false, onRoof: true, farThroughHole: true, pastReach: false });
+  });
+  test("a lamp under the roof lights the floor and no token on the roof", () => {
+    expect(result.roofs.lampUnder.roofs).toBe(0);
+    expect(result.roofs.lampUnder.tokens).toEqual({ floor: true, onRoof: false });
+  });
+  test("a spotlight over the roof lights tokens within its pool alone", () => {
+    expect(result.roofs.spot.tokens).toEqual({ hole: true, solid: false, onRoof: true, pastPool: false });
+  });
   test("with the roof gone the room is sealed again; with it moved the patch moves", () => {
     expect(result.roofs.gone).toEqual({ hole: false, roofs: null });
     expect(result.roofs.raised).toEqual({ oldPlace: false, newPlace: true });

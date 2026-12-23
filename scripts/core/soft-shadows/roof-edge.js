@@ -1,22 +1,33 @@
-// The soft edge of a roof's shadow under a far light. A floor point looks up at the bulb through a small oval of the
-// roof's plane; the share of it that the roof fills is hidden. In disc units (sigma across, tau up, from the bulb's
-// middle) a straight edge stays straight, so the share is whether the roof fills the middle, less each edge's slice.
-// The walls' own soft tops are cut from the same disc, so a wall that ends at a roof and the roof hide it all between them.
+// The soft edge of a roof's shadow. The rays from a floor point to the bulb cross the roof's plane in a circle, and the
+// share of that circle the roof fills is hidden. The share is whether the roof fills the circle's middle, less each
+// edge's slice. The bulb is the same level disc that a wall's soft top is cut from (geometry.js), so a wall that ends at a
+// roof and the roof hide all of it between them, at any height of the light.
 
 import { convexHull, cross, fromPath, offset, positive, segDistance, toPath } from "../polygon.js";
 
-// The furthest (px) a soft edge reaches along the floor, for a bulb so low that its edge would never end.
-const MAX_REACH = 2e4;
+// A lamp nearer to a roof than this (px) counts as this far above it.
+const LEAST_GAP = 4;
 // Nearer an edge than this (px), which side a point is on follows the roof's fill, so the two never disagree.
 const ON_EDGE = 1e-6;
 
-// How a point h px under a roof sees it: `run`, how far along the floor the middle ray gets there; `rise`, the bulb's
-// height; r and D, the bulb's radius and distance.
-export function roofView({ dir, z, floor, r }, h) {
-  const rise = Math.max(1e-6, z - floor), D = dir[2], run = h * D / rise;
-  const far = rise > r ? Math.min(run + MAX_REACH, run * rise / (rise - r)) : run + MAX_REACH;
-  return { dx: dir[0], dy: dir[1], D, rise, run, r: Math.max(r, 1e-6 * D), near: run * rise / (rise + r), far };
+// The height a light counts as having over a roof at height top.
+export const heightOver = (light, top) => (light.dir ? light.z : Math.max(light.z, top + LEAST_GAP));
+
+// How a roof at height top (px) lies between the light and the plane at height z. A point q of the roof falls on that
+// plane at q * grow - (ox, oy), and rho is the circle's radius on the roof.
+export function roofView(light, top, z = light.floor) {
+  const { dir, r } = light, height = Math.max(1e-6, heightOver(light, top) - z);
+  const part = (top - z) / height, rho = Math.max(1e-6, r * part);
+  if (dir) return { grow: 1, ox: dir[0] * dir[2] * part, oy: dir[1] * dir[2] * part, rho };
+  const grow = 1 / (1 - part);
+  return { grow, ox: light.x * part * grow, oy: light.y * part * grow, rho };
 }
+
+// A flat ring or a list of points on the roof, on the plane below.
+export const onFloor = (flat, { grow, ox, oy }) => flat.map((v, i) => v * grow - (i % 2 ? oy : ox));
+
+// Where the middle ray from (x, y) meets the roof.
+export const onRoof = (x, y, { grow, ox, oy }) => [(x + ox) / grow, (y + oy) / grow];
 
 // The share of the unit disc between the directions to a and b and beyond the line through them.
 function sliceBeyond(ax, ay, bx, by) {
@@ -28,22 +39,14 @@ function sliceBeyond(ax, ay, bx, by) {
   return (part((bx * ex + by * ey) / len) - part((ax * ex + ay * ey) / len)) / (2 * Math.PI);
 }
 
-// The share of the bulb a roof hides from the point whose middle ray meets its plane at (x, y). `edges` are flat
-// [ax, ay, bx, by] with the roof on the side where cross(b - a, p - a) > 0; `solid` whether (x, y) is in the roof.
-export function roofCover(edges, view, x, y, solid) {
-  const { dx, dy, D, rise, run, r } = view, reach = Math.max(view.far - run, view.far * r / D);
+// The share of the circle round (x, y) that a roof fills. `edges` are [ax, ay, bx, by] with the roof on the side where
+// cross(b - a, p - a) > 0; `solid` whether (x, y) is in the roof.
+export function roofCover(edges, rho, x, y, solid) {
   let share = solid ? 1 : 0;
   for (const [ax, ay, bx, by] of edges) {
     const dist = segDistance(x, y, ax, ay, bx, by);
-    if (dist > reach) continue;
-    // Each end's distance along the light from the middle ray, and across it.
-    let da = (ax - x) * dx + (ay - y) * dy, db = (bx - x) * dx + (by - y) * dy;
-    let la = (ay - y) * dx - (ax - x) * dy, lb = (by - y) * dx - (bx - x) * dy;
-    const min = view.near / 2 - run;
-    if (da < min && db < min) continue;
-    if (da < min) { la += (lb - la) * (min - da) / (db - da); da = min; }
-    else if (db < min) { lb += (la - lb) * (min - db) / (da - db); db = min; }
-    const slice = sliceBeyond(la * D / ((run + da) * r), -da * rise / ((run + da) * r), lb * D / ((run + db) * r), -db * rise / ((run + db) * r));
+    if (dist >= rho) continue;
+    const slice = sliceBeyond((ax - x) / rho, (ay - y) / rho, (bx - x) / rho, (by - y) / rho);
     const inner = dist < ON_EDGE ? solid : cross(bx - ax, by - ay, x - ax, y - ay) > 0;
     share += inner ? -slice : slice;
   }
@@ -51,28 +54,20 @@ export function roofCover(edges, view, x, y, solid) {
 }
 
 // The floor an edge's soft shadow can reach, as [[x, y], …].
-export function edgeReach([ax, ay, bx, by], { dx, dy, D, r, near, far }) {
-  const points = [];
-  for (const [x, y] of [[ax, ay], [bx, by]]) for (const a of [near - 1, far + 1]) for (const side of [-1, 1]) {
-    const across = side * (far * r / D + 1);
-    points.push([x - dx * a - dy * across, y - dy * a + dx * across]);
-  }
+export function edgeReach([ax, ay, bx, by], view) {
+  const points = [], by1 = view.rho + 1 / view.grow;
+  for (const [x, y] of [[ax, ay], [bx, by]]) for (const sx of [-by1, by1]) for (const sy of [-by1, by1]) points.push(onFloor([x + sx, y + sy], view));
   return convexHull(points);
 }
 
 // A hole grown by what the bulb sees round its rim, kept to its roof: [flat polygons]. Without Clipper, the hole alone.
-export function holeReach(hole, outer, { dx, dy, D, r, run, far }, Clipper) {
-  const across = far * r / D, along = Math.max(far - run, across), k = along / Math.max(across, 1e-9);
-  if (!Clipper || along < 0.05) return [hole];
-  // In a space stretched across the light, the oval is a circle.
-  const to = flat => flat.map((v, i) => (i % 2 ? (v * dx - flat[i - 1] * dy) * k : v * dx + flat[i + 1] * dy));
-  const back = flat => flat.map((v, i) => (i % 2 ? flat[i - 1] * dy + v / k * dx : v * dx - flat[i + 1] / k * dy));
-  const path = flat => positive(toPath(to(flat)), Clipper);
-  const C = Clipper.Clipper, kept = new Clipper.Paths(), clip = new C();
-  clip.AddPaths(offset([path(hole)], along, Clipper).filter(p => C.Orientation(p)), Clipper.PolyType.ptSubject, true);
+export function holeReach(hole, outer, rho, Clipper) {
+  if (!Clipper || rho < 0.01) return [hole];
+  const C = Clipper.Clipper, kept = new Clipper.Paths(), clip = new C(), path = flat => positive(toPath(flat), Clipper);
+  clip.AddPaths(offset([path(hole)], rho, Clipper).filter(p => C.Orientation(p)), Clipper.PolyType.ptSubject, true);
   clip.AddPath(path(outer), Clipper.PolyType.ptClip, true);
   clip.Execute(Clipper.ClipType.ctIntersection, kept, Clipper.PolyFillType.pftNonZero, Clipper.PolyFillType.pftNonZero);
-  const out = kept.filter(p => C.Orientation(p)).map(p => back(fromPath(p)));
+  const out = kept.filter(p => C.Orientation(p)).map(fromPath);
   return out.length ? out : [hole];
 }
 
@@ -84,22 +79,14 @@ varying vec2 vUv;
 varying vec2 vPos;
 varying vec4 vEdge;
 uniform sampler2D uFill;
-uniform vec3 uFar;    // unit direction to the light, its distance
-uniform vec4 uView;   // run, rise, bulb radius, the nearest depth looked at
+uniform vec4 uView;   // roofView's ox, oy, grow, rho
 float part(float u, float d, float reach) {
   float at = clamp(u, -reach, reach);
   return atan(at, d) - d * at;
 }
 void main() {
-  vec2 p = vPos + uFar.xy * uView.x, a = vEdge.xy - p, b = vEdge.zw - p, e = vEdge.zw - vEdge.xy;
-  vec2 ends = vec2(dot(a, uFar.xy), dot(b, uFar.xy));
-  vec2 lats = vec2(uFar.x * a.y - uFar.y * a.x, uFar.x * b.y - uFar.y * b.x);
-  float low = uView.w - uView.x;
-  if (max(ends.x, ends.y) < low) discard;
-  if (ends.x < low) { lats.x += (lats.y - lats.x) * (low - ends.x) / (ends.y - ends.x); ends.x = low; }
-  else if (ends.y < low) { lats.y += (lats.x - lats.y) * (low - ends.y) / (ends.x - ends.y); ends.y = low; }
-  vec2 k = 1.0 / ((uView.x + ends) * uView.z);
-  vec2 A = vec2(lats.x * uFar.z, -ends.x * uView.y) * k.x, B = vec2(lats.y * uFar.z, -ends.y * uView.y) * k.y, E = B - A;
+  vec2 p = (vPos + uView.xy) / uView.z, a = vEdge.xy - p, e = vEdge.zw - vEdge.xy;
+  vec2 A = a / uView.w, B = (vEdge.zw - p) / uView.w, E = B - A;
   float len = length(E);
   if (len < 1e-9) discard;
   float d = abs(A.x * B.y - A.y * B.x) / len;
@@ -108,6 +95,6 @@ void main() {
   float slice = (part(dot(B, E) / len, d, reach) - part(dot(A, E) / len, d, reach)) / 6.28318530718;
   // On the edge itself the hard shadow says which side this is: rounding here could say the other.
   float off = (e.y * a.x - e.x * a.y) / length(e), t = -dot(a, e) / dot(e, e);
-  bool inner = abs(off) < 0.05 && t >= 0.0 && t <= 1.0 ? texture2D(uFill, vUv).r > 0.5 : off > 0.0;
+  bool inner = abs(off) < max(0.05 / uView.z, 0.002) && t >= 0.0 && t <= 1.0 ? texture2D(uFill, vUv).r > 0.5 : off > 0.0;
   gl_FragColor = inner ? vec4(0.0, 0.0, slice, 0.0) : vec4(0.0, slice, 0.0, 0.0);
 }`;

@@ -1,11 +1,9 @@
-// Roofs: level surfaces that stop a far light over the floor. A surface is { key, z, rings }: z its elevation in px, rings
+// Roofs: level surfaces that stop a light over the floor. A surface is { key, z, rings }: z its elevation in px, rings
 // flat polygons where every second one inwards is a hole. A building's walls end at its roof, so light that comes in
 // through a hole meets walls no taller than the roof, and a closed room under one is not sealed off.
 
 import { pointInPolygon } from "../polygon.js";
-import { edgeReach, holeReach, ROOF_EDGE_FRAG, roofCover, roofView } from "./roof-edge.js";
-
-const shifted = (ring, dx, dy) => ring.map((v, i) => v + (i % 2 ? dy : dx));
+import { edgeReach, heightOver, holeReach, onFloor, onRoof, ROOF_EDGE_FRAG, roofCover, roofView } from "./roof-edge.js";
 
 const ringsAround = (rings, x, y) => rings.reduce((n, ring) => n + (pointInPolygon(ring, x, y) ? 1 : 0), 0);
 
@@ -57,8 +55,8 @@ export function roofOver(surfaces, light, x, y, z = light.floor) {
   let cover = 0, cap = -Infinity;
   for (const s of surfaces) {
     if (s.z <= z) { if (ringsAround(s.rings, x, y) % 2) cap = Math.max(cap, s.z); continue; }
-    const view = roofView(light, s.z - z), px = x + view.dx * view.run, py = y + view.dy * view.run, n = ringsAround(s.rings, px, py);
-    cover += roofCover(edgesOf(s), view, px, py, n % 2 === 1);
+    const view = roofView(light, s.z, z), [px, py] = onRoof(x, y, view), n = ringsAround(s.rings, px, py);
+    cover += roofCover(edgesOf(s), view.rho, px, py, n % 2 === 1);
     if (cover >= 1 - 1e-9) return { cover: 1, cap: -Infinity };
     if ((n && n % 2 === 0) || s.reach?.some(hole => pointInPolygon(hole, px, py))) cap = Math.max(cap, s.z);
   }
@@ -76,27 +74,32 @@ function boxOf(rings) {
 
 const meets = (s, b) => Math.max(s.ax, s.bx) >= b.x0 && Math.min(s.ax, s.bx) <= b.x1 && Math.max(s.ay, s.by) >= b.y0 && Math.min(s.ay, s.by) <= b.y1;
 
-// The walls that can shade what comes in through a roof at elevation `cap`, cut off at it. With both faces the same,
-// each casts on either side.
-function wallsUnder(segments, box, cap, floor) {
-  return segments.filter(s => meets(s, box) && Math.max(s.topA, s.topB) > floor && Math.min(s.botA, s.botB) < cap)
-    .map(s => ({ ...s, topA: Math.min(s.topA, cap), topB: Math.min(s.topB, cap), left: 0, right: 0 }));
+// The walls that can shade what comes in through a roof at elevation `cap`: those below, cut off at it, and those that
+// start at it or above, such as an upper floor's. With both faces the same, each casts on either side.
+function wallsBy(segments, box, cap, floor) {
+  const out = [];
+  for (const s of segments) {
+    if (Math.min(s.botA, s.botB) >= cap) out.push({ ...s, left: 0, right: 0 });
+    else if (meets(s, box) && Math.max(s.topA, s.topB) > floor) out.push({ ...s, topA: Math.min(s.topA, cap), topB: Math.min(s.topB, cap), left: 0, right: 0 });
+  }
+  return out;
 }
 
 // Where the surfaces fall on the light's floor: `solids`, each roof's shadow as { pieces, edges, view }, and lowest first
-// `openings`, each roof with holes as { cap, patches (its holes on the floor, out to where their light ends), walls }.
+// `openings`, each roof with holes as { cap, patches (its holes on the floor, out to where their light ends), walls,
+// lightZ (the height the light counts as having there) }.
 // `surfaces` are those given with each hole's `reach`, for roofOver. Clipper: ClipperLib; without it the light ends at the hole's rim.
 export function castRoofs(surfaces, light, segments, Clipper) {
   const solids = [], openings = [], reaching = [];
   for (const s of [...surfaces].sort((a, b) => a.z - b.z)) {
-    const view = roofView(light, s.z - light.floor), dx = -view.dx * view.run, dy = -view.dy * view.run;
+    const view = roofView(light, s.z), fall = ring => onFloor(ring, view);
     const pieces = solidPieces(s.rings), holes = pieces.flatMap(p => p.holes);
-    const reach = pieces.flatMap(p => p.holes.flatMap(h => holeReach(h, p.outer, view, Clipper)));
+    const reach = pieces.flatMap(p => p.holes.flatMap(h => holeReach(h, p.outer, view.rho, Clipper)));
     reaching.push({ ...s, reach });
-    solids.push({ pieces: pieces.map(({ outer, holes }) => ({ outer: shifted(outer, dx, dy), holes: holes.map(h => shifted(h, dx, dy)) })), edges: edgesOf(s), view });
+    solids.push({ pieces: pieces.map(({ outer, holes }) => ({ outer: fall(outer), holes: holes.map(fall) })), edges: edgesOf(s), view });
     if (!holes.length) continue;
-    const patches = reach.map(h => shifted(h, dx, dy));
-    openings.push({ cap: s.z, patches, walls: wallsUnder(segments, boxOf([...holes, ...patches]), s.z, light.floor) });
+    const patches = reach.map(fall);
+    openings.push({ cap: s.z, lightZ: heightOver(light, s.z), patches, walls: wallsBy(segments, boxOf([...holes, ...patches]), s.z, light.floor) });
   }
   return { surfaces: reaching, solids, openings };
 }

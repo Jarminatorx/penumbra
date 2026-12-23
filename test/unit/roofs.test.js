@@ -67,23 +67,29 @@ describe("walls and a roof's hole", () => {
     // Near enough the hole to be looked at, but the ray is above the roof by then.
     expect(litShare(partsOf(LIGHT, [LOW], [wall(300, 330, 330, 300)]), ...middle)).toBeGreaterThan(0.99);
   });
-  test("a wall that hangs above the roof is left out, one cut off at it stays", () => {
+  test("a wall that starts above the roof keeps its height, one from the floor is cut off at the roof", () => {
     const { openings } = castRoofs([LOW], LIGHT, [wall(380, 480, 480, 380, { botA: 250, botB: 250 }), wall(380, 480, 480, 380), wall(-900, 0, -900, 100)]);
-    expect(openings[0].walls.map(w => w.topA)).toEqual([200]);
+    expect(openings[0].walls.map(w => w.topA)).toEqual([Infinity, 200]);
   });
 });
 
 describe("a roof's soft edge", () => {
   const SIZE = 3 * Math.PI / 180;
   const soft = (degrees, rise) => ({ ...from(degrees, rise), r: D * Math.tan(SIZE) });
+  // Whether the ray from the floor at (px, py) to (qx, qy) at height z meets a wall between its bottom and top.
+  const crosses = ({ ax, ay, bx, by, topA, botA }, px, py, qx, qy, z) => {
+    const rx = qx - px, ry = qy - py, sx = bx - ax, sy = by - ay, den = rx * sy - ry * sx;
+    const t = ((ax - px) * sy - (ay - py) * sx) / den, u = ((ax - px) * ry - (ay - py) * rx) / den;
+    return t > 0 && t < 1 && u > 0 && u < 1 && t * z < topA && t * z > botA;
+  };
   // The share of rays to points spread evenly over the bulb that miss the roof.
-  const raysThrough = (surface, light, x, y, n = 4000) => {
+  const raysThrough = (surface, light, x, y, walls = [], n = 4000) => {
     let clear = 0;
     for (let i = 0; i < n; i++) {
-      const q = Math.sqrt((i + 0.5) / n), t = i * 2.399963, s = q * Math.cos(t) * light.r, up = light.z + q * Math.sin(t) * light.r;
-      if (up <= surface.z) { clear++; continue; }
-      const part = surface.z / up;
-      const hx = x + part * (light.dir[0] * D - light.dir[1] * s), hy = y + part * (light.dir[1] * D + light.dir[0] * s);
+      const q = light.r * Math.sqrt((i + 0.5) / n), t = i * 2.399963, part = surface.z / light.z;
+      const toX = (light.dir ? light.dir[0] * D : light.x - x) + q * Math.cos(t), toY = (light.dir ? light.dir[1] * D : light.y - y) + q * Math.sin(t);
+      const hx = x + part * toX, hy = y + part * toY;
+      if (walls.some(w => crosses(w, x, y, x + toX, y + toY, light.z))) continue;
       if (surface.rings.filter(ring => pointInPolygon(ring, hx, hy)).length % 2 === 0) clear++;
     }
     return clear / n;
@@ -101,11 +107,36 @@ describe("a roof's soft edge", () => {
     expect(between).toBeGreaterThan(40);
     expect(worst).toBeLessThan(0.02);
   });
-  test.each([270, 300, 225])("light from %i degrees: no line shows where the shadow of a wall as tall as the roof meets the roof's", degrees => {
-    const top = { topA: 200, topB: 200 }, light = soft(degrees);
+  test.each([["above the roof", 430, 330, 320], ["over the hole", 210, 200, 260], ["level with it", 240, 180, 200], ["high up", 200, 200, 1500]])("a lamp %s: the share is what rays find, with a wall under the hole and one above it", (_, x, y, z) => {
+    const light = { x, y, z, floor: 0, r: 25, range: 5000 };
+    const walls = [wall(150, 210, 230, 235), wall(340, 60, 340, 180, { botA: 200, botB: 200 })];
+    const parts = { ...partsOf(light, [LOW], walls), walls: [EMPTY] }, seen = { ...light, z: Math.max(z, 204) };
+    // Seen through the hole, the wall from the floor ends at the roof.
+    const capped = [{ ...walls[0], topA: 200 }, walls[1]];
+    const { patches } = parts.roofs.openings[0], xs = patches[0].filter((v, i) => i % 2 === 0), ys = patches[0].filter((v, i) => i % 2);
+    const x0 = Math.max(-1500, Math.min(...xs)), x1 = Math.min(1500, Math.max(...xs)), y0 = Math.max(-1500, Math.min(...ys)), y1 = Math.min(1500, Math.max(...ys));
+    let lit = 0, dark = 0;
+    const off = [];
+    for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) {
+      const px = x0 + (i + 0.5) / 40 * (x1 - x0), py = y0 + (j + 0.5) / 40 * (y1 - y0);
+      if (!patches.some(p => pointInPolygon(p, px, py))) continue;
+      const truth = raysThrough(LOW, seen, px, py, capped, 1500), share = litShare(parts, px, py);
+      if (truth > 0.95) lit++;
+      if (truth < 0.05) dark++;
+      off.push(Math.abs(truth - share));
+    }
+    expect(lit).toBeGreaterThan(50);
+    if (z > 210) expect(dark).toBeGreaterThan(5);
+    // A roof edge and a wall's side that hide the same part of the bulb count twice, as two walls do.
+    expect(off.reduce((a, b) => a + b, 0) / off.length).toBeLessThan(0.01);
+    expect(off.filter(v => v > 0.3)).toEqual([]);
+  });
+  test.each([[270, 1], [300, 1], [300, 0.27], [225, 0.5], [300, 2], [240, 4]])("light from %i degrees, rise %d: no line shows where the shadow of a wall as tall as the roof meets the roof's", (degrees, rise) => {
+    const top = { topA: 200, topB: 200 }, light = soft(degrees, rise);
     const house = [wall(0, 0, 800, 0, top), wall(800, 0, 800, 800, top), wall(800, 800, 0, 800, top), wall(0, 800, 0, 0, top)];
     const own = { graph: buildWallGraph(house), loc: { face: 0, containing: [] } };
     const parts = { ...partsOf(light, [roof(200, box(0, 0, 800, 800))], house), walls: [own] };
+    // Inside the house and its shadow: the light is upwards, so its shadow runs down the page.
     let brightest = 0;
     for (let y = 10; y < 790; y += 3.7) for (let x = 10; x < 790; x += 7.3) brightest = Math.max(brightest, litShare(parts, x, y));
     expect(brightest).toBeLessThan(0.03);

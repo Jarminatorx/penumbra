@@ -351,9 +351,10 @@ export function litShare(parts, px, py, z) {
 
 // In a patch of light under a roof's hole, the walls below that roof alone cast.
 function shareUnderRoof({ light, roofs }, { cover, cap }, px, py, z) {
-  const at = Number.isFinite(z) ? { ...light, floor: Math.min(z, light.z - 1e-3) } : light;
-  const sums = { full: cover, limited: 0 };
-  for (const e of roofs.openings.find(o => o.cap === cap)?.walls ?? []) if (edgeWeight(e, light, 0).use) tally(sums, e, casterOcclusion({ e, mode: 0 }, at, px, py));
+  const sums = { full: cover, limited: 0 }, opening = roofs.openings.find(o => o.cap === cap);
+  if (!opening) return combineMask(sums.full, sums.limited);
+  const at = { ...light, z: opening.lightZ, floor: Number.isFinite(z) ? Math.min(z, opening.lightZ - 1e-3) : light.floor };
+  for (const e of opening.walls) if (edgeWeight(e, light, 0).use) tally(sums, e, casterOcclusion({ e, mode: 0 }, at, px, py));
   return combineMask(sums.full, sums.limited);
 }
 

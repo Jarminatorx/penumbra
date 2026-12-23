@@ -83,19 +83,21 @@ export function patchDetection(host) {
     }
   };
   host.wrap("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", withDetectShapes, "tokens anywhere in a soft light's radius count as lit");
-  // Foundry looks along a line from a light's icon to the point, and a roof across it leaves the point unlit. A
-  // directional light's rays don't start at its icon, so where its mask holds the roofs the line is kept level, at the
-  // light's own elevation, and the shape above answers for them.
+  // Foundry looks along a line from a light's icon to the point, and a roof across it leaves the point unlit. The rays of
+  // a directional light or a spotlight don't start there, and a soft light's bulb may show past a roof's edge. Where a
+  // mask holds the roofs, a point below the bulb is asked for at the light's own elevation, a line no roof crosses, and
+  // the shape above answers for them.
   host.wrap("foundry.canvas.sources.PointLightSource.prototype.testPoint", function (wrapped, point, ...args) {
     const st = this[KEY], level = Number(this.data?.elevation);
-    return st?.on && st.maskParts?.roofs && Number.isFinite(level) ? wrapped({ ...point, elevation: level }, ...args) : wrapped(point, ...args);
-  }, "a token on or under a roof may count as unlit by a directional light that reaches it");
+    const below = st?.on && st.maskParts?.roofs && !((Number(point?.elevation) || 0) * pxPerUnit() >= st.maskParts.light.z);
+    return below && Number.isFinite(level) ? wrapped({ ...point, elevation: level }, ...args) : wrapped(point, ...args);
+  }, "a token on or under a roof may count as unlit by a light that reaches it");
 }
 
 // Whether a light comes in through a roof's hole to a point its walls would keep it from, or the point stands on the roof.
 function litPastRoof(source, x, y, elevation) {
   const st = source[KEY], roofs = st?.maskParts?.roofs, lit = roofs ? litTest(source) : null;
-  if (!lit) return false;
+  if (!lit || !st.wideShape?.contains(x, y)) return false;
   const k = pxPerUnit(), eye = eyeAt(x, y, elevation);
   return [undefined, eye].some(z => {
     const { cap } = roofOver(roofs.surfaces, st.maskParts.light, x, y, Number.isFinite(z) ? z * k : undefined);
@@ -118,6 +120,7 @@ export function finishShapes(source, soft) {
   st.hardShape = null;
   st.detectShape = null;
   st.emptyShape = null;
+  st.wideShape = null;
   st.shapeInfo = "hard";
   st.sweeps = [];
   st.spec = null;
@@ -146,7 +149,7 @@ export function finishShapes(source, soft) {
       st.hardShape = hard;
       descriptorOf(source).hardShape = hard;
       st.detectShape = ruledShape(source, hard, detect);
-      source.shape = shapeLike(hard, lit);
+      source.shape = st.wideShape = shapeLike(hard, lit);
       const ms = performance.now() - t0;
       st.shapeInfo = `${spec.lit ? "rect" : "circle"}, detect ${mode} ${ms.toFixed(1)}ms`;
       perf.shapes++; perf.shapeMs += ms;

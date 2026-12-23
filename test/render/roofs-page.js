@@ -114,6 +114,56 @@ export async function roofs({ api, geo, soft, Base, stand, recordLightType, desc
   out.raised = { oldPlace: lit(100, 20), newPlace: lit(100, 220) };
 
   light.destroy();
+
+  // A lamp and a spotlight over the lower roof, their surfaces from Foundry's own list, in the same closed room.
+  const kept = canvas.scene, asSurface = ({ key, elevation, rings }) => ({ key, elevation, region: { polygons: rings.map(points => ({ points })) } });
+  let z = 20;
+  canvas.scene = { ...kept, getSurfaces: () => [asSurface(LOW)] };
+  recordLightType({ ...stand, id: "roofLamp", sizeUnit: "px", softSpec: (source, base) => ({ bulb: 15, heights: { ...base.heights, z, floor: 0, on: true } }) });
+  recordLightType({
+    ...stand, id: "roofSpot", sizeUnit: "px", clipShape: (source, flat) => flat.map((v, i) => (i % 2 ? Math.max(-150, Math.min(250, v)) : Math.max(-100, Math.min(100, v)))),
+    softSpec: (source, base) => ({ bulb: 15, heights: { ...base.heights, z, floor: 0, on: true }, rect: [-102, -152, 204, 404] })
+  });
+  class Lamp extends Base {
+    constructor(options) { super(options); descriptorOf(this).lightType = options.type; }
+    _createShapes() { super._createShapes(); finishShapes(this); }
+  }
+  const lampRun = (type, x, y) => {
+    canvas.effects.lightSources.clear();
+    const lamp = new Lamp({ sourceId: `AmbientLight.${type}`, type });
+    canvas.effects.lightSources.set(lamp.sourceId, lamp);
+    const show = () => { lamp.initialize({ x, y, bright: 300, dim: 600, elevation: type === "roofSpot" ? 0 : z, walls: true, angle: 360, disabled: false }); lamp.draw(); api.flush(); };
+    show();
+    const rt = api.maskFor(lamp), [rx, ry, rw, rh] = api.maskRect(lamp), px = canvas.app.renderer.extract.pixels(rt), parts = soft._test.stateOf(lamp).maskParts;
+    const seen = { roofs: parts.roofs?.surfaces.length ?? 0, n: 0, lit: 0, dark: 0, between: 0, badCount: 0, bad: [], sealed: 0 };
+    for (let j = 0; j < rt.height; j += 3) for (let i = 0; i < rt.width; i += 3) {
+      const wx = rx + (i + 0.5) / rt.width * rw, wy = ry + (j + 0.5) / rt.height * rh, o = (j * rt.width + i) * 4;
+      const drawn = geo.combineMask(px[o] / 255, px[o + 1] / 255) * (1 - px[o + 2] / 255), share = geo.litShare(parts, wx, wy);
+      // Texels on a sealed room's own wall line fall either way.
+      if (WALLS.some(([ax, ay, bx, by]) => (ax === bx ? Math.abs(wx - ax) < 3 : Math.abs(wy - ay) < 3))) continue;
+      seen.n++;
+      if (share > 0.95) seen.lit++; else if (share < 0.05) seen.dark++; else seen.between++;
+      if (Math.abs(drawn - share) > 0.06) { seen.badCount++; if (seen.bad.length < 10) seen.bad.push([wx, wy, drawn, share].map(v => +v.toFixed(2))); }
+    }
+    window.__surfaces = [LOW];
+    seen.at = (px, py, elevation = 0) => canvas.effects.testInsideLight({ x: px, y: py, elevation });
+    seen.show = show;
+    seen.lamp = lamp;
+    return seen;
+  };
+  const report = ({ at, show, lamp, ...rest }, tokens) => { lamp.destroy(); window.__surfaces = null; return { ...rest, tokens }; };
+  {
+    // From (-100, -100) at 20 ft, the hole at 10 ft falls at twice its size round the lamp: x from -200 to 400, y from -260 to 60.
+    const s = lampRun("roofLamp", -100, -100);
+    out.lamp = report(s, { hole: s.at(-150, 20), solid: s.at(-250, 100), island: s.at(60, -80), onRoof: s.at(-250, 100, 12), farThroughHole: s.at(200, 30), pastReach: s.at(-100, 700) });
+    z = 5;
+    const under = lampRun("roofLamp", -200, -100);
+    out.lampUnder = report(under, { floor: under.at(-240, -60), onRoof: under.at(-240, -60, 12) });
+    z = 20;
+    const spot = lampRun("roofSpot", -100, -100);
+    out.spot = report(spot, { hole: spot.at(-90, 20), solid: spot.at(-90, 150), onRoof: spot.at(-90, 150, 12), pastPool: spot.at(250, 20) });
+  }
+  canvas.scene = kept;
   canvas.effects.lightSources.clear();
   for (const [k, v] of others) canvas.effects.lightSources.set(k, v);
   if (window.__roofPicture) out.picture = { w: rt.width, h: rt.height, px: [...px] };
