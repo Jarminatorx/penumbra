@@ -2,7 +2,7 @@
 // flat polygons where every second one inwards is a hole. A building's walls end at its roof, so light that comes in
 // through a hole meets walls no taller than the roof, and a closed room under one is not sealed off.
 
-import { pointInPolygon, segDistance } from "../polygon.js";
+import { fromPath, pointInPolygon, polygonArea, segDistance, toPath } from "../polygon.js";
 import { edgeReach, heightOver, holeReach, onFloor, onRoof, ROOF_EDGE_FRAG, roofCover, roofView } from "./roof-edge.js";
 
 const ringsAround = (rings, x, y) => rings.reduce((n, ring) => n + (pointInPolygon(ring, x, y) ? 1 : 0), 0);
@@ -49,8 +49,9 @@ function edgesOf(surface) {
 }
 
 // What the surfaces do to the light that reaches (x, y) at elevation z (px; the floor when left out): `cover`, the
-// share of the bulb they hide, `clear`, the share left when each hides its part of what the others leave, and `cap`, the elevation of the highest roof the light comes in through or the point
-// stands on; -Infinity with none, or with the whole bulb hidden.
+// share of the bulb they hide, `clear`, the share left when each hides its part of what the others leave, and
+// `cap`, the elevation of the highest roof the light comes in through or the point stands on; -Infinity with none, or
+// with the whole bulb hidden.
 export function roofOver(surfaces, light, x, y, z = light.floor) {
   let cover = 0, clear = 1, cap = -Infinity;
   for (const s of surfaces) {
@@ -103,13 +104,34 @@ function partOf({ ax, ay, bx, by }, holes, light) {
   return "apart";
 }
 
+// Less floor than this (px²) between regions is a crack from rounding.
+const CRACK = 4;
+
+// Regions at one height are one roof: two that share an edge, or a lid laid over a hole, leave no seam between them.
+function joined(surfaces, Clipper) {
+  const levels = Map.groupBy(surfaces, s => s.z);
+  if (!Clipper || levels.size === surfaces.length) return [...surfaces];
+  const { ctUnion } = Clipper.ClipType, { ptSubject, ptClip } = Clipper.PolyType, { pftEvenOdd } = Clipper.PolyFillType;
+  return [...levels.values()].map(group => {
+    if (group.length === 1) return group[0];
+    const paths = group.reduce((sofar, { rings }) => {
+      const c = new Clipper.Clipper(), out = new Clipper.Paths();
+      if (sofar.length) c.AddPaths(sofar, ptSubject, true);
+      c.AddPaths(rings.map(toPath), sofar.length ? ptClip : ptSubject, true);
+      c.Execute(ctUnion, out, pftEvenOdd, pftEvenOdd);
+      return out;
+    }, []);
+    return { ...group[0], rings: paths.map(fromPath).filter(ring => ring.length >= 6 && polygonArea(ring) >= CRACK) };
+  }).filter(s => s.rings.length);
+}
+
 // Where the surfaces fall on the light's floor: `solids`, each roof's shadow as { pieces, edges, view }, and lowest first
-// `openings`, each roof with holes as { cap, patches (its holes on the floor, out to where their light ends), walls,
-// lightZ (the height the light counts as having there) }.
+// `openings`, each roof with holes as { cap, holes, patches (they on the floor, out to where their light ends),
+// walls, lightZ (the height the light counts as having there) }.
 // `surfaces` are those given with each hole's `reach`, for roofOver. Clipper: ClipperLib; without it the light ends at the hole's rim.
 export function castRoofs(surfaces, light, segments, Clipper) {
   const solids = [], openings = [], reaching = [];
-  for (const s of [...surfaces].sort((a, b) => a.z - b.z)) {
+  for (const s of joined(surfaces, Clipper).sort((a, b) => a.z - b.z)) {
     const view = roofView(light, s.z), fall = ring => onFloor(ring, view);
     const pieces = solidPieces(s.rings), holes = pieces.flatMap(p => p.holes);
     const reach = pieces.flatMap(p => p.holes.flatMap(h => holeReach(h, p.outer, view.rho, Clipper)));
@@ -117,7 +139,7 @@ export function castRoofs(surfaces, light, segments, Clipper) {
     solids.push({ pieces: pieces.map(({ outer, holes }) => ({ outer: fall(outer), holes: holes.map(fall) })), edges: edgesOf(s), view });
     if (!holes.length) continue;
     const patches = reach.map(fall);
-    openings.push({ cap: s.z, lightZ: heightOver(light, s.z), patches, walls: wallsBy(segments, boxOf([...holes, ...patches]), s.z, light.floor)
+    openings.push({ cap: s.z, lightZ: heightOver(light, s.z), holes, patches, walls: wallsBy(segments, boxOf([...holes, ...patches]), s.z, light.floor)
       .map(w => ({ ...w, part: w.topA <= s.z ? partOf(w, holes, light) : "apart" })).filter(w => w.part !== "none") });
   }
   return { surfaces: reaching, solids, openings };

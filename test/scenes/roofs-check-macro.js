@@ -44,6 +44,8 @@
   const roof = (id, on) => update("Region", id, { hidden: !on });
   const SIDES = ["north", "east", "south", "west"];
   const sides = top => SIDES.map(id => update("Wall", id, heights(top)));
+  // Full-height walls keep the light outside from bouncing in.
+  const bounce = on => ({ do: "scene", changes: { "flags.penumbra.bounce": Object.fromEntries(["directional", "point", "spot"].map(type => [type, on ? "on" : "off"])) } });
   const pan = { do: "pan", x: sq(5.2), y: sq(6), scale: 0.85 };
   const flip = (label, actions, backLabel, backActions) => [{ label, actions, back: { label: backLabel, actions: backActions } }];
   const compare = label => `Look, then press ${label} to compare.`;
@@ -55,7 +57,7 @@
       width: sq(14), height: sq(12), padding: 0, grid: { size: g, distance: 5, units: "ft" },
       tokenVision: true, fog: { mode: CONST.FOG_EXPLORATION_MODES.DISABLED }, environment: { darknessLevel: 1, globalLight: { enabled: false } },
       levels: [{ _id: "defaultLevel0000", name: "Level", elevation: { bottom: 0, top: 20 }, background: { color: "#ffffff" } }],
-      // Bounce does not know of roofs, and would light the floor under them.
+      // Bounce lifts the dark the other checks look at, so it has checks of its own.
       flags: { penumbra: { bounce: { directional: "off", point: "off", spot: "off" } } }
     },
     make: async scene => {
@@ -63,7 +65,8 @@
       await scene.createEmbeddedDocuments("Region", [
         region("roof", "Roof, 10 ft up, with a hole", "#4da3ff", ROOF, [rect(3, 3, 11, 10), rect(5, 3.4, 8, 5.6, true)]),
         region("canopy", "Canopy, 15 ft up", "#ffb84d", 15, [rect(7, 2.6, 8.2, 3.6)], { hidden: true }),
-        region("solidRoof", "The same roof, and it stops sight too", "#8f6bff", ROOF, [rect(3, 3, 11, 10), rect(5, 3.4, 8, 5.6, true)], { hidden: true }, true)
+        region("solidRoof", "The same roof, and it stops sight too", "#8f6bff", ROOF, [rect(3, 3, 11, 10), rect(5, 3.4, 8, 5.6, true)], { hidden: true }, true),
+        region("lid", "Covers the hole, 10 ft up", "#ff6a8b", ROOF, [rect(5, 3.4, 8, 5.6)], { hidden: true })
       ]);
       await scene.createEmbeddedDocuments("Token", [token("A", 6.7, 6.5), token("B", 3.3, 8), token("C", 3.3, 5.5, { elevation: ROOF }), viewer]);
       const sun = await api.directional.create({ scene, x: sq(1), y: sq(1), rotation: 0, altitude: 45, epoch: 0 });
@@ -75,7 +78,7 @@
     baseline: [
       { do: "setting", key: "penumbra.softShadows.enabled", value: true, reload: true },
       { do: "setting", key: "penumbra.spot.enabled", value: true, reload: true },
-      ...sides(ROOF), light(0), ...only("sun"), lamp(LAMP_UP), roof("roof", true), roof("canopy", false), roof("solidRoof", false), { do: "viewer", id: "viewer", x: sq(9.5), y: sq(7.5) }
+      ...sides(ROOF), light(0), ...only("sun"), lamp(LAMP_UP), roof("roof", true), roof("canopy", false), roof("solidRoof", false), roof("lid", false), bounce(false), { do: "viewer", id: "viewer", x: sq(9.5), y: sq(7.5) }
     ],
     steps: [
       {
@@ -132,6 +135,16 @@
         title: "A spotlight over the roof", did: "Switched the lamp off and a pink spotlight on. It hangs where the lamp did and points down through the hole.", you: compare("Take the roof away"),
         look: "The floor inside the house.", pass: "The spotlight's round pool shows only where the hole lets it in, with straight sides. With the roof away the whole pool shows, with no trace of the roof's shadow.", fail: "The whole pool shows with the roof there, or none of it does.",
         setup: [...only("spot"), pan], press: flip("Take the roof away", [roof("roof", false)], "Put the roof back", [roof("roof", true)])
+      },
+      {
+        title: "Moonlight in a patch bounces round the room", did: "Switched the moon back on, and Bounce with it, and gave the outer walls full height.", you: compare("Cover the hole"),
+        look: "The dark floor round the patch of moonlight.", pass: "It is lifted faintly, most of all near the patch. With the hole covered, the whole floor is black.", fail: "The floor is black beside the patch, or any glow stays once the hole is covered.",
+        setup: [...sides(TALL), bounce(true), pan], press: flip("Cover the hole", [roof("lid", true)], "Open the hole", [roof("lid", false)])
+      },
+      {
+        title: "Lamplight through the hole bounces too", did: "Switched the moon off and the lamp over the roof on, with Bounce on and the outer walls at full height.", you: compare("Cover the hole"),
+        look: "The dark floor round the patch of lamplight.", pass: "It is lifted faintly, most of all near the patch. With the hole covered, the whole floor is black.", fail: "The floor is black beside the patch, or any glow stays once the hole is covered.",
+        setup: [...only("lamp"), ...sides(TALL), bounce(true), pan], press: flip("Cover the hole", [roof("lid", true)], "Open the hole", [roof("lid", false)])
       }
     ]
   };

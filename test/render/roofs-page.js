@@ -155,6 +155,11 @@ export async function roofs({ api, geo, soft, Base, stand, recordLightType, desc
   {
     // From (-100, -100) at 20 ft, the hole at 10 ft falls at twice its size round the lamp: x from -200 to 400, y from -260 to 60.
     const s = lampRun("roofLamp", -100, -100);
+    // Bounce's lit cells: the hole's light lies outside the lamp's hard shape, a 120 px square round it here.
+    const { lampLitCells } = await import("/scripts/effects/bounce/emitters.js"), { simpleGrid } = await import("/scripts/core/bounce/simple.js");
+    const grid = simpleGrid({ rect: { x: -500, y: -500, width: 1000, height: 1000 }, walls: [], g: 100 }), cells = lampLitCells(grid, s.lamp);
+    const cell = (x, y) => cells[Math.floor((y + 500) / grid.cell) * grid.w + Math.floor((x + 500) / grid.cell)];
+    out.lampCells = { patch: cell(210, 20), solid: cell(-250, 110), farRoom: cell(-250, 220) };
     out.lamp = report(s, { hole: s.at(-150, 20), solid: s.at(-250, 100), island: s.at(60, -80), onRoof: s.at(-250, 100, 12), farThroughHole: s.at(200, 30), pastReach: s.at(-100, 700) });
     z = 5;
     const under = lampRun("roofLamp", -200, -100);

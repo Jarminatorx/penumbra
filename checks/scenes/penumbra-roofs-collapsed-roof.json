@@ -898,6 +898,51 @@
       "_id": "qMbWbCAcXjR7RLNQ",
       "levels": [],
       "_key": "!scenes.regions!64dt2bKAYIc4fq9H.qMbWbCAcXjR7RLNQ"
+    },
+    {
+      "name": "Covers the hole, 10 ft up",
+      "color": "#ff6a8b",
+      "shapes": [
+        {
+          "type": "rectangle",
+          "x": 500,
+          "y": 340,
+          "width": 300,
+          "height": 219.99999999999997,
+          "rotation": 0,
+          "hole": false
+        }
+      ],
+      "elevation": {
+        "bottom": 10,
+        "top": 11
+      },
+      "hidden": true,
+      "flags": {
+        "guided-test": {
+          "id": "lid"
+        }
+      },
+      "behaviors": [
+        {
+          "name": "Define Surface",
+          "type": "defineSurface",
+          "system": {
+            "placement": "bottom",
+            "light": true,
+            "move": false,
+            "sight": false,
+            "sound": false
+          },
+          "_id": "MnbrRF6s89XpE6PH",
+          "disabled": false,
+          "flags": {},
+          "_key": "!scenes.regions.behaviors!64dt2bKAYIc4fq9H.37r5QVhyLZxjVhCN.MnbrRF6s89XpE6PH"
+        }
+      ],
+      "_id": "37r5QVhyLZxjVhCN",
+      "levels": [],
+      "_key": "!scenes.regions!64dt2bKAYIc4fq9H.37r5QVhyLZxjVhCN"
     }
   ],
   "tiles": [],
@@ -1234,6 +1279,28 @@
             "id": "solidRoof",
             "changes": {
               "hidden": true
+            }
+          },
+          {
+            "do": "update",
+            "type": "Region",
+            "id": "lid",
+            "changes": {
+              "hidden": true
+            }
+          },
+          {
+            "do": "scene",
+            "changes": {
+              "flags": {
+                "penumbra": {
+                  "bounce": {
+                    "directional": "off",
+                    "point": "off",
+                    "spot": "off"
+                  }
+                }
+              }
             }
           },
           {
@@ -1860,6 +1927,250 @@
                       "id": "roof",
                       "changes": {
                         "hidden": false
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "Moonlight in a patch bounces round the room",
+            "did": "Switched the moon back on, and Bounce with it, and gave the outer walls full height.",
+            "you": "Look, then press Cover the hole to compare.",
+            "look": "The dark floor round the patch of moonlight.",
+            "pass": "It is lifted faintly, most of all near the patch. With the hole covered, the whole floor is black.",
+            "fail": "The floor is black beside the patch, or any glow stays once the hole is covered.",
+            "setup": [
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "north",
+                "changes": {
+                  "flags": {
+                    "wall-profile": {
+                      "bottom": 0,
+                      "top": 1000
+                    }
+                  }
+                }
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "east",
+                "changes": {
+                  "flags": {
+                    "wall-profile": {
+                      "bottom": 0,
+                      "top": 1000
+                    }
+                  }
+                }
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "south",
+                "changes": {
+                  "flags": {
+                    "wall-profile": {
+                      "bottom": 0,
+                      "top": 1000
+                    }
+                  }
+                }
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "west",
+                "changes": {
+                  "flags": {
+                    "wall-profile": {
+                      "bottom": 0,
+                      "top": 1000
+                    }
+                  }
+                }
+              },
+              {
+                "do": "scene",
+                "changes": {
+                  "flags": {
+                    "penumbra": {
+                      "bounce": {
+                        "directional": "on",
+                        "point": "on",
+                        "spot": "on"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "do": "pan",
+                "x": 520,
+                "y": 600,
+                "scale": 0.85
+              }
+            ],
+            "press": [
+              {
+                "label": "Cover the hole",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Region",
+                    "id": "lid",
+                    "changes": {
+                      "hidden": false
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Open the hole",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Region",
+                      "id": "lid",
+                      "changes": {
+                        "hidden": true
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "Lamplight through the hole bounces too",
+            "did": "Switched the moon off and the lamp over the roof on, with Bounce on and the outer walls at full height.",
+            "you": "Look, then press Cover the hole to compare.",
+            "look": "The dark floor round the patch of lamplight.",
+            "pass": "It is lifted faintly, most of all near the patch. With the hole covered, the whole floor is black.",
+            "fail": "The floor is black beside the patch, or any glow stays once the hole is covered.",
+            "setup": [
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "sun",
+                "changes": {
+                  "hidden": true
+                }
+              },
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "lamp",
+                "changes": {
+                  "hidden": false
+                }
+              },
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "spot",
+                "changes": {
+                  "hidden": true
+                }
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "north",
+                "changes": {
+                  "flags": {
+                    "wall-profile": {
+                      "bottom": 0,
+                      "top": 1000
+                    }
+                  }
+                }
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "east",
+                "changes": {
+                  "flags": {
+                    "wall-profile": {
+                      "bottom": 0,
+                      "top": 1000
+                    }
+                  }
+                }
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "south",
+                "changes": {
+                  "flags": {
+                    "wall-profile": {
+                      "bottom": 0,
+                      "top": 1000
+                    }
+                  }
+                }
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "west",
+                "changes": {
+                  "flags": {
+                    "wall-profile": {
+                      "bottom": 0,
+                      "top": 1000
+                    }
+                  }
+                }
+              },
+              {
+                "do": "scene",
+                "changes": {
+                  "flags": {
+                    "penumbra": {
+                      "bounce": {
+                        "directional": "on",
+                        "point": "on",
+                        "spot": "on"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "do": "pan",
+                "x": 520,
+                "y": 600,
+                "scale": 0.85
+              }
+            ],
+            "press": [
+              {
+                "label": "Cover the hole",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Region",
+                    "id": "lid",
+                    "changes": {
+                      "hidden": false
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Open the hole",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Region",
+                      "id": "lid",
+                      "changes": {
+                        "hidden": true
                       }
                     }
                   ]

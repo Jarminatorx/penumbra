@@ -165,6 +165,28 @@ describe("a roof's soft edge", () => {
   });
 });
 
+describe("regions at one height are one roof", () => {
+  const light = { ...from(300), r: 1500 }, lamp = { x: 420, y: 100, z: 700, floor: 0, r: 30, range: 5000 };
+  const HOLED = roof(200, box(0, 0, 800, 800), box(300, 300, 500, 500));
+  const brightest = (light, surfaces) => {
+    const parts = partsOf(light, surfaces, []);
+    let most = 0;
+    for (let y = 420; y < 780; y += 2.3) for (let x = 220; x < 640; x += 2.3) most = Math.max(most, litShare(parts, x, y));
+    return most;
+  };
+  test.each([["a far light", light], ["a lamp", lamp]])("%s: a lid that fits its hole, or lies over it, lets nothing through", (_, light) => {
+    expect(brightest(light, [HOLED])).toBe(1);
+    expect(brightest(light, [HOLED, roof(200, box(300, 300, 500, 500))])).toBeLessThan(0.01);
+    expect(brightest(light, [HOLED, roof(200, box(280, 290, 520, 530))])).toBeLessThan(0.01);
+  });
+  test("a lid over half the hole leaves the other half, with no seam", () => {
+    const { openings } = castRoofs([HOLED, roof(200, box(280, 280, 520, 400))], lamp, [], ClipperLib);
+    expect(openings[0].holes).toHaveLength(1);
+    const ys = openings[0].holes[0].filter((v, i) => i % 2);
+    expect([Math.min(...ys), Math.max(...ys)]).toEqual([400, 500]);
+  });
+});
+
 test("the key follows a surface's height, shape and place", () => {
   const a = roof(200, box(0, 0, 10, 10)), keys = [a, roof(201, box(0, 0, 10, 10)), roof(200, box(1, 0, 10, 10)), roof(200, box(0, 0, 10, 10), box(2, 2, 4, 4))].map(s => surfaceKey([s]));
   expect(new Set(keys).size).toBe(4);

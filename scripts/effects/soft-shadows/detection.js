@@ -52,8 +52,11 @@ const SHADOW_SHARE = 0.02;
 export function litTest(src) {
   const st = src?.[KEY];
   if (!st?.on || !st.maskParts) return null;
-  const parts = st.maskParts, k = pxPerUnit();
-  return (x, y, z) => litShare(parts, x, y, Number.isFinite(z) ? z * k : undefined);
+  const parts = st.maskParts, k = pxPerUnit(), test = (x, y, z) => litShare(parts, x, y, Number.isFinite(z) ? z * k : undefined);
+  // The floor its light reaches through roofs' holes, past the walls that bound its hard shape.
+  test.patches = parts.roofs?.patches ?? [];
+  test.reaches = (x, y) => !!st.wideShape?.contains(x, y);
+  return test;
 }
 
 // Null while the mask has no roof and no wall with a top or a raised bottom; without z the point is on the floor.

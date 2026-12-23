@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- **Bounce takes notice of roofs.** A directional light's Bounce started from floor its light no longer reached, so a dark room under a roof glowed, and with Dim light on its tokens counted as lit. It now starts from the floor the light reaches: a patch of moonlight through a hole lifts the shade of its room, and a room under a whole roof stays dark. A lamp or spotlight whose light comes into a closed room through a hole bounces there too.
+- **Regions at the same height are one roof.** Where two of them met inside a patch of light, a faint line of light came through the seam.
+- The Penumbra – Roofs test has two checks for Bounce.
+
 ## 2.3.1
 - **A token out of sight leaves no ghost.** A token on a roof that stops sight, or behind a wall, showed as a dim shape with no name when its eyes were in the light. Penumbra cut its picture out of the dark without asking whether the viewer sees it. Foundry now decides.
 - **A wall's shadow keeps its shape where it meets the edge of a patch of light.** Under a roof's hole the two soft edges were added up, which darkened the corner between them and made the wall's shadow flare.

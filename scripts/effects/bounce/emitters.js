@@ -1,10 +1,12 @@
-import * as geo from "../../core/bounce/geometry.js";
 import { coverage } from "../../core/bounce/coverage.js";
 import { litCells, tintLift } from "../../core/bounce/simple.js";
 import { parallelLitPolygon } from "../../core/directional-geometry.js";
 import { airColor } from "../../core/light-color.js";
+import { directionalLanding } from "../../core/bounce/roof-landing.js";
+import { surfaceKey } from "../../core/soft-shadows/roofs.js";
 import { brightnessScale, luminosityOf } from "../../host/render/brightness.js";
 import { pxPerUnit } from "../../host/scene/canvas.js";
+import { lightSurfaces } from "../../host/scene/surfaces.js";
 import { floorOf } from "../../host/walls/heights.js";
 import { emits, isGlobalLight, typeInForce, lightSources } from "../../host/scene/lights.js";
 import { shinesThrough } from "../../host/walls/occluders.js";
@@ -83,7 +85,7 @@ export function brightnessGain(source) {
 
 export const levelBottom = () => floorOf(canvas.level ?? null);
 
-// Where a directional light lands, every wall's height counted (geo.directionalLitArea), kept while nothing changes.
+// Where a directional light lands, every wall's height and roof counted, kept while nothing changes.
 export const dirLitCache = new Map();
 export function directionalLit(e, { stale = false, onKept = () => {} } = {}) {
   const dir = describeLight(e.source).direction, rect = canvas.dimensions?.sceneRect;
@@ -92,9 +94,10 @@ export function directionalLit(e, { stale = false, onKept = () => {} } = {}) {
   // A Limited wall stops a directional light's bounce like any wall, so parallelLitPolygon gets it as a plain one.
   const segs = lightWalls().filter(s => !shinesThrough(s.edge, { toward: dir.toLight })).map(s => ({ ...s, limited: false }));
   const altitude = normalAltitude(dir.altitude);
+  const surfaces = lightSurfaces(e.source.level ?? canvas.level).filter(s => s.elevation > floorElev);
   let h = 0;
   for (const s of segs) h = (h * 31 + s.ax * 7 + s.ay * 13 + s.bx * 17 + s.by * 19 + (Number.isFinite(s.bottom) ? s.bottom : -1) * 23 + (Number.isFinite(s.top) ? s.top : -2) * 29) % 1e9;
-  const key = `${dir.toLight}|${altitude}|${floorElev}|${segs.length}|${h}`;
+  const key = `${dir.toLight}|${altitude}|${floorElev}|${segs.length}|${h}|${surfaceKey(surfaces.map(s => ({ ...s, z: s.elevation })))}`;
   const hit = dirLitCache.get(e.key);
   if (hit?.key === key) return hit.polys;
   // While walls still move, a slow landing keeps its last result until they settle, as long as the light keeps its direction.
@@ -102,7 +105,7 @@ export function directionalLit(e, { stale = false, onKept = () => {} } = {}) {
   let polys = null;
   const tLit = performance.now();
   try {
-    polys = geo.directionalLitArea({ rect, toLight: dir.toLight, altitude, floor: floorElev, pxPerUnit: pxPerUnit(), segments: segs, parallelLit: parallelLitPolygon, Clipper: globalThis.ClipperLib })
+    polys = directionalLanding({ surfaces, rect, toLight: dir.toLight, altitude, floor: floorElev, pxPerUnit: pxPerUnit(), segments: segs, parallelLit: parallelLitPolygon, Clipper: globalThis.ClipperLib })
       .filter(p => p?.length >= 6);
   } catch (err) { errorOnce("bounce.litArea", `bounce | directional lit area failed`, err); polys = null; }
   if (dirLitCache.size > 16) dirLitCache.clear();
@@ -139,6 +142,8 @@ export function lampLitCells(grid, source) {
   const lit = maskService().litTest(source);
   if (!lit) return litC;
   const { rect, cell, w } = grid;
-  const unlit = c => lit(rect.x + (c % w + 0.5) * cell, rect.y + (Math.floor(c / w) + 0.5) * cell) < LIT_SHARE;
-  return litC.map((on, c) => (on && unlit(c) ? 0 : on));
+  const atMiddle = (test, c) => test(rect.x + (c % w + 0.5) * cell, rect.y + (Math.floor(c / w) + 0.5) * cell);
+  const patched = lit.patches?.length ? litCells(grid, lit.patches) : null;
+  const inReach = c => litC[c] || (patched?.[c] && atMiddle(lit.reaches, c));
+  return litC.map((_, c) => (inReach(c) && atMiddle(lit, c) >= LIT_SHARE ? 1 : 0));
 }

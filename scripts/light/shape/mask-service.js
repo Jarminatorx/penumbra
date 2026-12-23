@@ -8,6 +8,8 @@ const FALLBACK = Object.freeze({
   // Shadow Tint as a colour string; "" for none.
   shadowTintOf: () => "",
   // `(x, y[, z]) → 0 to 1`, the share of the bulb the point sees; z is an elevation, default the light's floor. Null without a mask.
+  // Its `patches`, flat polygons, are the floor it may light through roofs' holes, which its hard shape may leave out;
+  // `reaches(x, y)` says whether a point lies in its radius or pool.
   litTest: () => null,
   // `{ texture, rect, darkness }`, rect `[x, y, w, h]` in scene px; a shader decodes a texel with MASK_DECODE_GLSL. Null without a mask.
   maskOf: () => null,

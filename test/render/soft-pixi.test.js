@@ -827,6 +827,9 @@ describe("roofs over a closed room", () => {
   test("a lamp over the roof lights tokens on it and under its hole, within its reach", () => {
     expect(result.roofs.lamp.tokens).toEqual({ hole: true, solid: false, island: false, onRoof: true, farThroughHole: true, pastReach: false });
   });
+  test("a lamp's bounce starts from the floor its light reaches through the hole", () => {
+    expect(result.roofs.lampCells).toEqual({ patch: 1, solid: 0, farRoom: 0 });
+  });
   test("a lamp under the roof lights the floor and no token on the roof", () => {
     expect(result.roofs.lampUnder.roofs).toBe(0);
     expect(result.roofs.lampUnder.tokens).toEqual({ floor: true, onRoof: false });
