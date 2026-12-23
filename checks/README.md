@@ -1,8 +1,8 @@
 # Penumbra's test scenes
 
-Penumbra ships five guided tests as the Penumbra Test Scenes compendium, with a panel that walks a GM through them. A release holds `index.js`, `open-tests.js`, `stress.js`, `panel/` and the compendium; the rest of this folder builds them.
+Penumbra ships six guided tests as the Penumbra Test Scenes compendium, with a panel that walks a GM through them. A release holds `index.js`, `open-tests.js`, `stress.js`, `panel/` and the compendium; the rest of this folder builds them.
 
-- `scenes/`: the five guided tests in `test/scenes/`, as compendium source. Generated: change the macros instead.
+- `scenes/`: the six guided tests in `test/scenes/`, as compendium source. Generated: change the macros instead.
 - `panel/`: a copy of the checks panel from foundry-test. Generated too.
 - `index.js`: starts the panel. Slow Doors ships the panel too, and the newest copy in the world runs for both. foundry-test's `guided-test` skill has the whole setup, in `references/shipping.md`.
 - `stress.js`: the timed runs behind the Stress test's buttons.

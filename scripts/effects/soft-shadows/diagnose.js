@@ -134,6 +134,7 @@ export function diagnose(source, exposureReport) {
     ...shapeReport(source, st),
     clipper: !!globalThis.ClipperLib, preview: previewedUnder(`${FEATURE}.`), pendingDraws: pendingDraws.size,
     config: lightConfig(source), flags: storedFlags(lightDocument(source)),
+    roofs: (st?.spec?.surfaces ?? []).map(({ key, elevation, rings }) => ({ key, elevation, rings: rings.length })),
     heights: st?.heights ?? null, pxPerUnit: pxPerUnit(),
     walls: wallsOf(source, st),
     areas: areaReport(source, st),

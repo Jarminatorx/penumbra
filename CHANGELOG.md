@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- **Roofs cast shadows from directional lights.** A region with Foundry's Define Surface behavior that restricts light, above the light's floor, darkens the floor by the light's direction and altitude. Holes in the region let the light through, and walls inside the patch of light keep their shadows. Light through a hole meets walls no taller than the roof, so it reaches the floor of a room whose walls have no top. A token in the roof's shadow is unlit by that light; one in the patch, or on top of the roof, is lit (`docs/behaviour-notes.md`, note 25). Lamps, spotlights, lights with Soft Shadows off, and Bounce take no notice of roofs yet.
+- A sixth guided test, Penumbra – Roofs.
+
 ## 2.1.1
 - **Bounce and Shadow Tint fade out with no pop at the end.** A shade they lift counts as seen by a token until its light is almost gone, so on the last frames of a fade the fog closed over it at once and the shadow jumped to a fatter, softer shape. What a token sees now fades over the same time as the light. A shade that stays lifted looks as before.
 - **A room's Bounce dims evenly as its door shuts.** It fell in three jumps. A directional light's lit floor was counted in half-square cells, so a one-square doorway was two cells wide; each cell now counts by the share of it that is lit. The map of how far a light's bounce reaches changed at once, which cut the light before its fade could show; it now fades over the same 0.3 seconds while walls move. The glow through a doorway held at full strength until the door was shut; it now narrows with the door's gap. A door that opens is smoother too, and an open or shut door ends where it did (`docs/behaviour-notes.md`, note 24).

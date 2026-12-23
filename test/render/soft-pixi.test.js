@@ -115,6 +115,7 @@ beforeAll(async () => {
     await serve(page, "http://t", page_html);
     await gotoLiveGL(page, "http://t/");
     result = await page.evaluate(async () => {
+      const roofs = (await pageImport("http://t/test/render/roofs-page.js")).roofs;
       const geo = { ...await pageImport("http://t/scripts/core/soft-shadows/geometry.js"), ...await pageImport("http://t/scripts/core/soft-shadows/wall-graph.js") };
       const soft = await pageImport("http://t/scripts/effects/soft-shadows/index.js");
       const { settleEdges } = await pageImport("http://t/scripts/host/walls/edge-clock.js");
@@ -533,6 +534,7 @@ beforeAll(async () => {
           follow = false;
         }
         dl.destroy();
+        out.roofs = await roofs({ api, geo, soft, Base, stand, recordLightType, descriptorOf, finishShapes, settleEdges });
         canvas.edges.clear();
         for (const [k, v] of saved) canvas.edges.set(k, v);
         canvas.effects.lightSources.set(src.sourceId, src);
@@ -780,6 +782,26 @@ test("spotlight-like source: softened through the hook, lit and detection shapes
   expect(s.litInPool).toBeTruthy();
   expect(s.detectInPool).toBeTruthy();
   expect(s.heights).toMatchObject({ z: 30, floor: 10 });
+});
+
+describe("roofs over a closed room", () => {
+  test("the mask, the lit share and a ray's own way agree", () => {
+    const { checked, maskOff, shareOff } = result.roofs;
+    expect(checked).toBeGreaterThan(5000);
+    expect(maskOff, "mask against rays").toBe(0);
+    expect(shareOff, "litShare against rays").toBe(0);
+  });
+  test("tokens: lit under the hole and on the roof, dark under the roof, an island, a second roof and an inner wall's shadow", () => {
+    expect(result.roofs.tokens).toEqual({ hole: true, solid: false, island: false, secondRoof: false, wallShadow: false, onRoof: true, outside: true });
+  });
+  test("a viewer sees the floor under the hole and none under the roof", () => {
+    expect(result.roofs.seen.hole).toBeGreaterThan(0.95);
+    expect(result.roofs.seen.solid).toBe(0);
+  });
+  test("with the roof gone the room is sealed again; with it moved the patch moves", () => {
+    expect(result.roofs.gone).toEqual({ hole: false, roofs: null });
+    expect(result.roofs.raised).toEqual({ oldPlace: false, newPlace: true });
+  });
 });
 
 describe("directional-like source", () => {

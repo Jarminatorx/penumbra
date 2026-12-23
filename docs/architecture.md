@@ -126,6 +126,8 @@ The service answers in two forms, both from the data the mask is drawn from:
 
 Piece 1 is a change to what the rules count as lit and needs the two users' agreement. Pieces 2 and 3 need a check scene in Foundry. None is scheduled.
 
+**Roofs.** `host/scene/surfaces.js` reads the surfaces that stop light from Foundry's `Scene#getSurfaces`. A type that casts their shadows puts them in its `softSpec` as `surfaces`; the directional type does. `core/soft-shadows/roofs.js` works out where they fall, `effects/soft-shadows/roofs.js` draws them over the finished walls of a mask, and `litShare` reads the same parts, so picture and rules agree (behaviour note 25).
+
 **Another module's shade of a light.** Wall Murals darkens a light by its own texture, and its source is not at hand. The seam is `provideShade(id, shadeOf)` and `shadesOf(source)` in `light/shape/mask-service.js`: a module registers a function that answers null or `{ texture, rect, format }` for a source, with `rect` in scene px as `maskOf`'s and `format` a name the module sets for its texel layout. `shadesOf` lists every registered module's answer under its id. No effect reads a shade yet, and Penumbra's API does not offer `provideShade` yet. Two things wait for Wall Murals' source: the format an effect decodes, and a name to hear its redraws by. `NOTES.md` (0.37.0) records the old overlay's reading of `shadowMaskFor`; that reading went with the overlay in 0.50.45.
 
 Shape finishing is a step of the light layer (`light/shape/finish.js`), and the wall and edge services live in `host/`. `softHooks` is gone.

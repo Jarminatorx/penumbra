@@ -2,6 +2,7 @@ import { normalAltitude } from "../../../core/flag-schema.js";
 import { projMap } from "../../../core/frame-map.js";
 import { gridSize, pxPerUnit } from "../../../host/scene/canvas.js";
 import { sourceRadius } from "../../../host/scene/lights.js";
+import { lightSurfaces } from "../../../host/scene/surfaces.js";
 import { layerShaders } from "../../../host/render/shader-patch.js";
 import { descriptorOf, typeState } from "../../descriptor.js";
 import { setGoboUniforms } from "../../gobo/shader.js";
@@ -116,6 +117,7 @@ export const DIRECTIONAL_TYPE = {
       range: D + 2 * diag,
       heights: { z: floor + D * Math.tan(alt * Math.PI / 180) / pxPerUnit(), floor, elev: floor, on: true, isToken: false, tokenHeight: null, levelBase: floor },
       rect: [r.x, r.y, r.width, r.height],
+      surfaces: lightSurfaces(source.level ?? canvas.level).filter(s => s.elevation > floor),
       lit: sceneRectPoints(), detect: "hard", hull: true, skipBounds: true,
       // The mask follows the view: a scene-wide mask blurs on big scenes.
       followView: true

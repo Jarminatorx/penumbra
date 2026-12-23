@@ -9,6 +9,7 @@ import { sourceRadius, lightSources } from "../../host/scene/lights.js";
 import { quality } from "../../host/settings/quality.js";
 import { frameBudget, later } from "../../host/frame/schedule.js";
 import { shouldSoften } from "./config.js";
+import { drawRoofs, dropRoofTarget, releaseRoofs, roofsFor } from "./roofs.js";
 import { applyMaskUniforms, setEnabled } from "./mask-shader.js";
 import { softSpec, texelStale, viewStale } from "./spec.js";
 import { KEY, debug, lightState, log, perf, recordTiming } from "./state.js";
@@ -191,7 +192,7 @@ function wallsAround(source, st, edges, spec) {
   const loc = locateLight(cache.graph, spec.x, spec.y);
   const rooms = roomsOf(source, st, spec);
   const rloc = rooms ? locateLight(rooms.graph, spec.x, spec.y) : loc;
-  return { cache, loc, rooms, rloc, dynSig, finite: countFinite(segments) + countFinite(dynSegments), dynamic: dynSegments.length };
+  return { cache, loc, rooms, rloc, dynSig, segments: [...segments, ...dynSegments], finite: countFinite(segments) + countFinite(dynSegments), dynamic: dynSegments.length };
 }
 
 function countFinite(segments) {
@@ -215,7 +216,7 @@ function uvRectOf(source, [rx, ry, rw, rh]) {
 
 // One draw of a light's mask, built on every update and kept only when it differs from the mask drawn:
 // cache, loc: the static walls' graph cache and the faces the bulb stands in; rooms, rloc: the same for the level's closed rooms, or null;
-// dyn, dynSig: the moving walls' part; hull: a far light's coverage; bulb; maskRect, rect, tw, th, uvRect: the target.
+// roofs: what stands over the walls, or null; dyn, dynSig: the moving walls' part; hull: a far light's coverage; bulb; maskRect, rect, tw, th, uvRect: the target.
 // queueChanged adds key, baseKey and uniforms.
 function jobFor(source, st, edges, spec) {
   const walls = wallsAround(source, st, edges, spec);
@@ -227,14 +228,16 @@ function jobFor(source, st, edges, spec) {
   const hull = spec.hull ? staticHull(st, walls.cache, bulb, target.maskRect) : null;
   const dyn = dynamicPart(st, spec, bulb, target.maskRect);
   st.heights = { ...spec.heights, low: edges.low, finite: walls.finite, dynamic: walls.dynamic };
-  return { ...walls, ...target, uvRect, bulb, hull, dyn };
+  const k = pxPerUnit(), surfaces = spec.surfaces.map(({ key, elevation, rings }) => ({ key, z: elevation * k, rings }));
+  const roofs = roofsFor(st, surfaces, bulb, walls.segments, `${walls.cache.sig}|${walls.dynSig}`, target.maskRect);
+  return { ...walls, ...target, uvRect, bulb, hull, dyn, roofs };
 }
 
 // What litShare reads: the property names are core/soft-shadows/geometry.js's.
 function maskPartsOf(job) {
   const own = { graph: job.cache.graph, loc: job.loc };
   const casters = job.dyn ? [own, { graph: job.dyn.cache.graph, loc: job.dyn.loc }] : [own];
-  return { light: job.bulb, rooms: job.rooms ? { graph: job.rooms.graph, loc: job.rloc } : own, walls: casters };
+  return { light: job.bulb, rooms: job.rooms ? { graph: job.rooms.graph, loc: job.rloc } : own, walls: casters, roofs: job.roofs };
 }
 
 const faceKey = loc => `${loc.face}|${loc.containing.join(",")}`;
@@ -255,7 +258,7 @@ function uniformsOf({ tw, th, bulb }) {
 // A lighting refresh with the same walls keeps the drawn mask.
 function queueChanged(source, st, job) {
   const rooms = roomsKey(job), lit = litKey(job), dynHull = job.dyn ? job.dyn.hull : null;
-  const key = `${rooms}|${job.dynSig}|${lit}|${dynHull ? dynHull.key : ""}|${st.rtGen}`;
+  const key = `${rooms}|${job.dynSig}|${lit}|${dynHull ? dynHull.key : ""}|${job.roofs ? job.roofs.key : ""}|${st.rtGen}`;
   if (st.drawnKey === key && !st.job) { perf.unchanged++; return; }
   job.key = key;
   // While only moving walls change, the static part is copied from its own texture.
@@ -331,6 +334,7 @@ export function startMaskDraws() {
 export function stopMaskDraws() {
   draws.stop();
   pendingDraws.clear();
+  dropRoofTarget();
 }
 
 export function flushDraws() {
@@ -356,7 +360,7 @@ function deferFrom(sources, first) {
   perf.deferred += sources.length - first;
 }
 
-const jobIsStale = (st, job, source) => !job || !st.rt || st.rt.destroyed || job.cache.destroyed || source.destroyed || job.hull?.mesh?.destroyed;
+const jobIsStale = (st, job, source) => !job || !st.rt || st.rt.destroyed || job.cache.destroyed || source.destroyed || job.hull?.mesh?.destroyed || job.roofs?.solid.destroyed;
 
 // The mesh of a job's moving walls, or null with none left to draw.
 function dynamicMesh(job) {
@@ -431,6 +435,7 @@ function drawMask(renderer, source) {
     dropBase(st);
     drawStatic(renderer, st.rt, job);
   }
+  if (job.roofs) drawRoofs(renderer, st.rt, job, walls => aimWedges(walls, job, 0));
   st.drawnKey = job.key;
   if (job.uvRect && differs(st.uvRect, job.uvRect)) { st.uvRect = job.uvRect; applyMaskUniforms(source); }
   emit(listeners.drawn, source, { texture: st.rt, rect: job.rect });
@@ -536,6 +541,7 @@ function releaseWalls(st) {
   if (st.cache) { st.cache.users--; st.cache = null; }
   if (st.rooms) { st.rooms.users--; st.rooms = null; }
   if (st.hull) { destroyHull(st.hull); st.hull = null; }
+  releaseRoofs(st);
 }
 
 function releaseState(source, st) {

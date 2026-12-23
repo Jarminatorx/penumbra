@@ -183,3 +183,12 @@ Fourteen notes have no scene yet; each says what its scene needs.
 - **What the rules see:** A token in bounced light counts as lit by the same threshold as before. Beside a door left ajar it can now drop below it, and in a room with a thin beam it can now pass it.
 - **Why:** Less gap, less light, with no jump as the door moves. Cost: about 2 ms a plan for each directional light in a scene of 3000 walls and 57,600 cells, and nothing in a frame unless walls move.
 - **Scene:** Penumbra – Bounce, "Shut door keeps the room black": press Open the door and Shut the door, and the light rises and falls with no jump.
+
+## 25. Light through a hole in a roof meets walls no taller than the roof
+
+- **State:** Made after 2.1.1, with roof shadows (Jeremy, 2026-12-22).
+- **In plain terms:** A wall with no top height reaches the sky, so a closed room of such walls gets no light from outside. A house's walls end at its roof in truth. Where a directional light comes in through a hole in a Define Surface region, every wall counts as ending at that region's height, and the closed room is not sealed there.
+- **What the rules see:** A token's square is unlit in a roof's shadow unless its eyes are above that shadow, as for a low wall. A token whose elevation puts its eyes at or above the roof is clear of it. A token in the patch is lit, inside a sealed room too.
+- **Limits:** A gap that reaches the region's edge is not a hole: walls beside it need a top height to let light in. A tall wall outside the house that stands in the way of the light into the hole does not stop it. With a directional light's Bounce on and its Dim light on, the floor under the roof still counts as dimly lit, because Bounce does not know of roofs yet.
+- **Why:** Moonlight through a collapsed roof has to work in rooms drawn with Foundry's plain walls. No cost in a scene with no such region.
+- **Scene:** Penumbra – Roofs.

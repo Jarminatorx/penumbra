@@ -1,0 +1,1293 @@
+{
+  "navigation": false,
+  "width": 1400,
+  "height": 1200,
+  "padding": 0,
+  "grid": {
+    "size": 100,
+    "distance": 5,
+    "units": "ft",
+    "type": 1,
+    "style": "solidLines",
+    "thickness": 1,
+    "color": "#000000",
+    "alpha": 0.2
+  },
+  "tokenVision": true,
+  "fog": {
+    "mode": 0,
+    "colors": {
+      "explored": null,
+      "unexplored": null
+    }
+  },
+  "environment": {
+    "darknessLevel": 1,
+    "globalLight": {
+      "enabled": false,
+      "alpha": 0.5,
+      "bright": false,
+      "color": null,
+      "coloration": 1,
+      "luminosity": 0,
+      "saturation": 0,
+      "contrast": 0,
+      "shadows": 0,
+      "darkness": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "darknessLock": false,
+    "cycle": true,
+    "base": {
+      "hue": 0,
+      "intensity": 0,
+      "luminosity": 0,
+      "saturation": 0,
+      "shadows": 0
+    },
+    "dark": {
+      "hue": 0.7138888888888889,
+      "intensity": 0,
+      "luminosity": -0.25,
+      "saturation": 0,
+      "shadows": 0
+    }
+  },
+  "levels": [
+    {
+      "_id": "defaultLevel0000",
+      "name": "Level",
+      "elevation": {
+        "bottom": 0,
+        "top": 20
+      },
+      "background": {
+        "color": "#ffffff",
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "foreground": {
+        "src": null,
+        "tint": "#ffffff",
+        "alphaThreshold": 0.75
+      },
+      "fog": {
+        "src": null
+      },
+      "textures": {
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "offsetX": 0,
+        "offsetY": 0,
+        "fit": "fill",
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 0
+      },
+      "visibility": {
+        "levels": []
+      },
+      "sort": 0,
+      "flags": {},
+      "_stats": {
+        "coreVersion": "14.371"
+      },
+      "_key": "!scenes.levels!64dt2bKAYIc4fq9H.defaultLevel0000"
+    }
+  ],
+  "name": "Collapsed roof",
+  "folder": "02KU12MspAWv8ESG",
+  "sort": 100000,
+  "_id": "64dt2bKAYIc4fq9H",
+  "active": false,
+  "navOrder": 0,
+  "thumb": null,
+  "shiftX": 0,
+  "shiftY": 0,
+  "initial": {
+    "x": null,
+    "y": null,
+    "scale": null
+  },
+  "initialLevel": null,
+  "transition": {
+    "type": null,
+    "duration": 1500,
+    "activeOnly": false
+  },
+  "drawings": [],
+  "tokens": [
+    {
+      "name": "A",
+      "x": 670,
+      "y": 650,
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/mystery-man.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": false,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "_id": "G1BHIqmPPTmyKE2A",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "flags": {},
+      "_key": "!scenes.tokens!64dt2bKAYIc4fq9H.G1BHIqmPPTmyKE2A"
+    },
+    {
+      "name": "B",
+      "x": 330,
+      "y": 800,
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/mystery-man.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": false,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "_id": "vIYRGfwZejoVzTdd",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "flags": {},
+      "_key": "!scenes.tokens!64dt2bKAYIc4fq9H.vIYRGfwZejoVzTdd"
+    },
+    {
+      "name": "C",
+      "x": 330,
+      "y": 550,
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/mystery-man.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": false,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "_id": "fMC8T9r1uuxcUwF7",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 10,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "flags": {},
+      "_key": "!scenes.tokens!64dt2bKAYIc4fq9H.fMC8T9r1uuxcUwF7"
+    },
+    {
+      "name": "Player POV",
+      "x": 950,
+      "y": 750,
+      "width": 1,
+      "height": 1,
+      "displayName": 50,
+      "texture": {
+        "src": "icons/svg/eye.svg",
+        "tint": "#ff6a3d",
+        "anchorX": 0.5,
+        "anchorY": 0.5,
+        "fit": "contain",
+        "scaleX": 1,
+        "scaleY": 1,
+        "alphaThreshold": 0.75
+      },
+      "sight": {
+        "enabled": true,
+        "range": 0,
+        "angle": 360,
+        "visionMode": "basic",
+        "color": null,
+        "attenuation": 0.1,
+        "brightness": 0,
+        "saturation": 0,
+        "contrast": 0
+      },
+      "shape": 4,
+      "level": "defaultLevel0000",
+      "_id": "CkT09OcTZfS21Ax7",
+      "actorId": null,
+      "actorLink": false,
+      "delta": null,
+      "elevation": 0,
+      "depth": 1,
+      "sort": 0,
+      "locked": false,
+      "lockRotation": false,
+      "rotation": 0,
+      "alpha": 1,
+      "hidden": false,
+      "disposition": -1,
+      "displayBars": 0,
+      "bar1": {
+        "attribute": "health"
+      },
+      "bar2": {
+        "attribute": "power"
+      },
+      "light": {
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.5,
+        "angle": 360,
+        "bright": 0,
+        "color": null,
+        "coloration": 1,
+        "dim": 0,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "detectionModes": {},
+      "occludable": {
+        "radius": 0
+      },
+      "ring": {
+        "enabled": false,
+        "colors": {
+          "ring": null,
+          "background": null
+        },
+        "effects": 1,
+        "subject": {
+          "scale": 1,
+          "texture": null
+        }
+      },
+      "turnMarker": {
+        "mode": 1,
+        "animation": null,
+        "src": null,
+        "disposition": false
+      },
+      "movementAction": null,
+      "_movementHistory": [],
+      "_regions": [],
+      "flags": {
+        "guided-test": {
+          "id": "viewer"
+        }
+      },
+      "_key": "!scenes.tokens!64dt2bKAYIc4fq9H.CkT09OcTZfS21Ax7"
+    }
+  ],
+  "lights": [
+    {
+      "name": "Directional light (1)",
+      "x": 100,
+      "y": 100,
+      "rotation": 0,
+      "walls": true,
+      "vision": false,
+      "config": {
+        "bright": 5,
+        "dim": 10,
+        "negative": false,
+        "priority": 0,
+        "alpha": 0.6,
+        "angle": 360,
+        "color": "#cfe0ff",
+        "coloration": 1,
+        "attenuation": 0.5,
+        "luminosity": 0.5,
+        "saturation": 0,
+        "contrast": 0,
+        "shadows": 0,
+        "animation": {
+          "type": null,
+          "speed": 5,
+          "intensity": 5,
+          "reverse": false
+        },
+        "darkness": {
+          "min": 0,
+          "max": 1
+        }
+      },
+      "flags": {
+        "penumbra": {
+          "directional": {
+            "altitude": 45,
+            "orbit": "off",
+            "speed": 6,
+            "dayLength": 24,
+            "epoch": 0,
+            "worldEpoch": 0
+          }
+        },
+        "guided-test": {
+          "id": "sun"
+        }
+      },
+      "levels": [],
+      "_id": "1NjsIVFa9bxwid2K",
+      "elevation": 0,
+      "hidden": false,
+      "locked": false,
+      "_key": "!scenes.lights!64dt2bKAYIc4fq9H.1NjsIVFa9bxwid2K"
+    }
+  ],
+  "notes": [],
+  "sounds": [],
+  "regions": [
+    {
+      "name": "Roof, 10 ft up, with a hole",
+      "color": "#4da3ff",
+      "shapes": [
+        {
+          "type": "rectangle",
+          "x": 300,
+          "y": 300,
+          "width": 800,
+          "height": 700,
+          "rotation": 0,
+          "hole": false
+        },
+        {
+          "type": "rectangle",
+          "x": 500,
+          "y": 340,
+          "width": 300,
+          "height": 219.99999999999997,
+          "rotation": 0,
+          "hole": true
+        }
+      ],
+      "elevation": {
+        "bottom": 10,
+        "top": 11
+      },
+      "flags": {
+        "guided-test": {
+          "id": "roof"
+        }
+      },
+      "behaviors": [
+        {
+          "name": "Define Surface",
+          "type": "defineSurface",
+          "system": {
+            "placement": "bottom",
+            "light": true,
+            "move": false,
+            "sight": false,
+            "sound": false
+          },
+          "_id": "sBFBb1fXTVMZKTKm",
+          "disabled": false,
+          "flags": {},
+          "_key": "!scenes.regions.behaviors!64dt2bKAYIc4fq9H.IEkNA7tQw9FViJjf.sBFBb1fXTVMZKTKm"
+        }
+      ],
+      "_id": "IEkNA7tQw9FViJjf",
+      "levels": [],
+      "_key": "!scenes.regions!64dt2bKAYIc4fq9H.IEkNA7tQw9FViJjf"
+    },
+    {
+      "name": "Canopy, 15 ft up",
+      "color": "#ffb84d",
+      "shapes": [
+        {
+          "type": "rectangle",
+          "x": 700,
+          "y": 260,
+          "width": 119.99999999999993,
+          "height": 100,
+          "rotation": 0,
+          "hole": false
+        }
+      ],
+      "elevation": {
+        "bottom": 15,
+        "top": 16
+      },
+      "hidden": true,
+      "flags": {
+        "guided-test": {
+          "id": "canopy"
+        }
+      },
+      "behaviors": [
+        {
+          "name": "Define Surface",
+          "type": "defineSurface",
+          "system": {
+            "placement": "bottom",
+            "light": true,
+            "move": false,
+            "sight": false,
+            "sound": false
+          },
+          "_id": "GPuYx8nOXiAi1XP1",
+          "disabled": false,
+          "flags": {},
+          "_key": "!scenes.regions.behaviors!64dt2bKAYIc4fq9H.eP9Xz4qxpxLOgfEk.GPuYx8nOXiAi1XP1"
+        }
+      ],
+      "_id": "eP9Xz4qxpxLOgfEk",
+      "levels": [],
+      "_key": "!scenes.regions!64dt2bKAYIc4fq9H.eP9Xz4qxpxLOgfEk"
+    }
+  ],
+  "tiles": [],
+  "walls": [
+    {
+      "c": [
+        300,
+        300,
+        1100,
+        300
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 10
+        },
+        "guided-test": {
+          "id": "north"
+        }
+      },
+      "_id": "n7SM2bWxyHlz3Uxs",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!64dt2bKAYIc4fq9H.n7SM2bWxyHlz3Uxs"
+    },
+    {
+      "c": [
+        1100,
+        300,
+        1100,
+        1000
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 10
+        },
+        "guided-test": {
+          "id": "east"
+        }
+      },
+      "_id": "mOtoh0S55nJXtFPS",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!64dt2bKAYIc4fq9H.mOtoh0S55nJXtFPS"
+    },
+    {
+      "c": [
+        1100,
+        1000,
+        300,
+        1000
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 10
+        },
+        "guided-test": {
+          "id": "south"
+        }
+      },
+      "_id": "bGxed81yRUlmeKFT",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!64dt2bKAYIc4fq9H.bGxed81yRUlmeKFT"
+    },
+    {
+      "c": [
+        300,
+        1000,
+        300,
+        300
+      ],
+      "move": 20,
+      "sight": 20,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 10
+        },
+        "guided-test": {
+          "id": "west"
+        }
+      },
+      "_id": "eH4aW0pWNzEWxWAI",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!64dt2bKAYIc4fq9H.eH4aW0pWNzEWxWAI"
+    },
+    {
+      "c": [
+        560,
+        620,
+        660,
+        620
+      ],
+      "move": 20,
+      "sight": 0,
+      "light": 20,
+      "sound": 20,
+      "flags": {
+        "wall-profile": {
+          "bottom": 0,
+          "top": 10
+        },
+        "guided-test": {
+          "id": "inner"
+        }
+      },
+      "_id": "UgafY77OfMz7kBxs",
+      "levels": [],
+      "dir": 0,
+      "door": 0,
+      "ds": 0,
+      "threshold": {
+        "light": null,
+        "sight": null,
+        "sound": null,
+        "attenuation": false
+      },
+      "animation": null,
+      "_key": "!scenes.walls!64dt2bKAYIc4fq9H.UgafY77OfMz7kBxs"
+    }
+  ],
+  "playlist": null,
+  "playlistSound": null,
+  "journal": null,
+  "journalEntryPage": null,
+  "weather": "",
+  "ownership": {
+    "default": 0
+  },
+  "_stats": {
+    "coreVersion": "14.371"
+  },
+  "_key": "!scenes!64dt2bKAYIc4fq9H",
+  "flags": {
+    "penumbra": {
+      "bounce": {
+        "directional": "off",
+        "point": "off"
+      }
+    },
+    "guided-test": {
+      "checks": {
+        "test": "Penumbra – Roofs",
+        "key": "collapsed-roof",
+        "order": 0,
+        "baseline": [
+          {
+            "do": "setting",
+            "key": "penumbra.softShadows.enabled",
+            "value": true,
+            "reload": true
+          },
+          {
+            "do": "update",
+            "type": "Wall",
+            "id": "north",
+            "changes": {
+              "flags": {
+                "wall-profile": {
+                  "bottom": 0,
+                  "top": 10
+                }
+              }
+            }
+          },
+          {
+            "do": "update",
+            "type": "Wall",
+            "id": "east",
+            "changes": {
+              "flags": {
+                "wall-profile": {
+                  "bottom": 0,
+                  "top": 10
+                }
+              }
+            }
+          },
+          {
+            "do": "update",
+            "type": "Wall",
+            "id": "south",
+            "changes": {
+              "flags": {
+                "wall-profile": {
+                  "bottom": 0,
+                  "top": 10
+                }
+              }
+            }
+          },
+          {
+            "do": "update",
+            "type": "Wall",
+            "id": "west",
+            "changes": {
+              "flags": {
+                "wall-profile": {
+                  "bottom": 0,
+                  "top": 10
+                }
+              }
+            }
+          },
+          {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "sun",
+            "changes": {
+              "rotation": 0
+            }
+          },
+          {
+            "do": "update",
+            "type": "Region",
+            "id": "roof",
+            "changes": {
+              "hidden": false
+            }
+          },
+          {
+            "do": "update",
+            "type": "Region",
+            "id": "canopy",
+            "changes": {
+              "hidden": true
+            }
+          },
+          {
+            "do": "viewer",
+            "id": "viewer",
+            "x": 950,
+            "y": 750
+          }
+        ],
+        "steps": [
+          {
+            "title": "Moonlight falls through the hole",
+            "did": "Opened a scene with a house in moonlight. Its roof is a region 10 ft up with a hole in it. You look through the Player POV token, which stands inside and has no darkvision.",
+            "you": "Look, then press Take the roof away to compare.",
+            "look": "The floor inside the house.",
+            "pass": "One patch is lit, about 3 squares wide with a hard edge, and the rest of the floor is black.",
+            "fail": "The whole floor is lit, no patch shows, or the patch has no clear edge.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 520,
+                "y": 600,
+                "scale": 0.85
+              }
+            ],
+            "press": [
+              {
+                "label": "Take the roof away",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Region",
+                    "id": "roof",
+                    "changes": {
+                      "hidden": true
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Put the roof back",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Region",
+                      "id": "roof",
+                      "changes": {
+                        "hidden": false
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "A wall inside keeps its shadow",
+            "did": "Left the roof as it was. A short wall stands inside the house, in the left half of the patch.",
+            "you": "Look.",
+            "look": "The patch, below that short wall.",
+            "pass": "A dark strip runs down from the wall to the patch's lower edge.",
+            "fail": "The patch is lit on both sides of the wall.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 520,
+                "y": 600,
+                "scale": 0.85
+              }
+            ]
+          },
+          {
+            "title": "Tokens: lit in the patch, hidden in the dark",
+            "did": "Left the roof as it was. Token A stands in the patch, token B in the dark at the lower left, and token C above it on the left, on top of the roof, 10 ft up.",
+            "you": "Look, then press Take the roof away to compare.",
+            "look": "The three tokens.",
+            "pass": "A and C show, and B does not. With the roof away, B shows too.",
+            "fail": "B shows under the roof, or A or C is missing.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 520,
+                "y": 600,
+                "scale": 0.85
+              }
+            ],
+            "press": [
+              {
+                "label": "Take the roof away",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Region",
+                    "id": "roof",
+                    "changes": {
+                      "hidden": true
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Put the roof back",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Region",
+                      "id": "roof",
+                      "changes": {
+                        "hidden": false
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "A second roof adds its own shadow",
+            "did": "Left the roof as it was. A small canopy, 15 ft up, is hidden.",
+            "you": "Look, then press Show the canopy to compare.",
+            "look": "The patch's right side.",
+            "pass": "The canopy darkens part of it, and the rest of the patch stays lit.",
+            "fail": "Nothing changes, or the whole patch goes dark.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 520,
+                "y": 600,
+                "scale": 0.85
+              }
+            ],
+            "press": [
+              {
+                "label": "Show the canopy",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Region",
+                    "id": "canopy",
+                    "changes": {
+                      "hidden": false
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Hide the canopy",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Region",
+                      "id": "canopy",
+                      "changes": {
+                        "hidden": true
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "The patch moves with the light",
+            "did": "Left the roof as it was.",
+            "you": "Press Turn the moon by 30°.",
+            "look": "The patch of moonlight.",
+            "pass": "It moves to one side in one piece, and nothing stays lit where it was.",
+            "fail": "It stays where it was, or leaves a lit piece behind.",
+            "setup": [
+              {
+                "do": "pan",
+                "x": 520,
+                "y": 600,
+                "scale": 0.85
+              }
+            ],
+            "press": [
+              {
+                "label": "Turn the moon by 30°",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "sun",
+                    "changes": {
+                      "rotation": 30
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Turn the moon back",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "sun",
+                      "changes": {
+                        "rotation": 0
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "It works with walls of full height",
+            "did": "Gave the house's outer walls full height, so without a hole no light could enter.",
+            "you": "Look, then press Take the roof away to compare.",
+            "look": "The patch of moonlight.",
+            "pass": "It looks as it did with 10 ft walls. With the roof away the whole floor is black, because such walls have no end.",
+            "fail": "There is no patch while the roof is there.",
+            "setup": [
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "north",
+                "changes": {
+                  "flags": {
+                    "wall-profile": {
+                      "bottom": 0,
+                      "top": 1000
+                    }
+                  }
+                }
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "east",
+                "changes": {
+                  "flags": {
+                    "wall-profile": {
+                      "bottom": 0,
+                      "top": 1000
+                    }
+                  }
+                }
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "south",
+                "changes": {
+                  "flags": {
+                    "wall-profile": {
+                      "bottom": 0,
+                      "top": 1000
+                    }
+                  }
+                }
+              },
+              {
+                "do": "update",
+                "type": "Wall",
+                "id": "west",
+                "changes": {
+                  "flags": {
+                    "wall-profile": {
+                      "bottom": 0,
+                      "top": 1000
+                    }
+                  }
+                }
+              },
+              {
+                "do": "pan",
+                "x": 520,
+                "y": 600,
+                "scale": 0.85
+              }
+            ],
+            "press": [
+              {
+                "label": "Take the roof away",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "Region",
+                    "id": "roof",
+                    "changes": {
+                      "hidden": true
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Put the roof back",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "Region",
+                      "id": "roof",
+                      "changes": {
+                        "hidden": false
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ],
+        "report": {
+          "modules": [
+            "penumbra",
+            "wall-profile"
+          ],
+          "settings": [
+            "penumbra.general.quality",
+            "penumbra.general.lightBlend",
+            "penumbra.general.brightnessAt",
+            "penumbra.bounce.enabled"
+          ],
+          "calls": [
+            "penumbra:status"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -99,9 +99,9 @@ function programFor(pot) {
 }
 
 // The shape's edge lies on the wall line, so the inset stops a far-side viewer seeing the wall as a faint lit line.
-function insetGeometry(pts) {
+function insetGeometry(outlines) {
   const flat = [], idx = [];
-  for (const piece of insetPieces(pts, VISION_INSET)) {
+  for (const piece of outlines.flatMap(pts => insetPieces(pts, VISION_INSET))) {
     const base = flat.length / 2;
     for (const t of PIXI.utils.earcut(piece)) idx.push(base + t);
     flat.push(...piece);
@@ -110,19 +110,20 @@ function insetGeometry(pts) {
     .addIndex(flat.length / 2 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx));
 }
 
-const meshIsCurrent = (e, pts, pkey) => !!e && !e.mesh.destroyed && e.points === pts && e.pkey === pkey && e.inset === VISION_INSET;
+const meshIsCurrent = (e, pts, roofs, pkey) => !!e && !e.mesh.destroyed && e.points === pts && e.roofs === roofs && e.pkey === pkey && e.inset === VISION_INSET;
 
 function visionMesh(src, st, pot) {
-  const pts = st.detectShape.points;
+  // Light that comes in through a roof's hole reaches floor outside the shape its walls leave.
+  const pts = st.detectShape.points, roofs = st.roofs?.key;
   const { pkey, program } = programFor(pot);
   let e = softVision.meshes.get(src);
-  if (meshIsCurrent(e, pts, pkey)) return e;
+  if (meshIsCurrent(e, pts, roofs, pkey)) return e;
   if (e) { e.mesh.destroy(); e.geometry.destroy(); }
-  const geometry = insetGeometry(pts);
+  const geometry = insetGeometry([pts, ...(st.roofs?.patches ?? [])]);
   const mesh = new PIXI.Mesh(geometry, new PIXI.Shader(program, { uMask: st.rt, uRect: new Float32Array(st.rect), uFall: 0, uCenter: new Float32Array(2), uRadii: new Float32Array(2), uAtten: 0.5, uPot: 0, uLightRect: new Float32Array(4), uToward: new Float32Array(3), uNudge: 0, ...(pot?.uniforms ?? {}) }));
   mesh.blendMode = maxBlend();
   softVision.box.addChild(mesh);
-  e = { mesh, geometry, points: pts, pkey, inset: VISION_INSET };
+  e = { mesh, geometry, points: pts, roofs, pkey, inset: VISION_INSET };
   softVision.meshes.set(src, e);
   return e;
 }

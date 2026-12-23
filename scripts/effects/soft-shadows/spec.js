@@ -8,6 +8,7 @@ import { KEY } from "./state.js";
 import { gridSize } from "../../host/scene/canvas.js";
 
 // Soft Shadows' view of a light; a type adjusts it through its softSpec. Lengths (x, y, bulb, range, radius, rect) are scene px.
+// surfaces are what stands over its floor and stops it (host/scene/surfaces.js); a type that casts their shadows fills them.
 // heights.z null means walls stand full height; followView covers only the part of rect in view and redraws as the view moves.
 export function softSpec(source) {
   const cfg = lightConfig(source);
@@ -17,7 +18,7 @@ export function softSpec(source) {
     bulb: Math.min(cfg.size * gridSize(), 0.95 * r),
     heights: lightHeights(source),
     rect: [x - r, y - r, 2 * r, 2 * r], maxTexels: maskMaxTexels(),
-    lit: null, detect: "reach", hull: false, skipBounds: false
+    lit: null, detect: "reach", hull: false, skipBounds: false, surfaces: []
   };
   const typeSpec = describeLight(source).softSpec;
   const spec = typeSpec ? { ...base, ...typeSpec(base, cfg) } : base;

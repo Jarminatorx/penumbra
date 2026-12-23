@@ -2,6 +2,7 @@ import { MODULE_ID } from "../../core/ids.js";
 import { circle, fromPath, polygonArea, positive, toPath } from "../../core/polygon.js";
 import { errorOnce } from "../../core/report.js";
 import { litShare } from "../../core/soft-shadows/geometry.js";
+import { roofOver } from "../../core/soft-shadows/roofs.js";
 import { pxPerUnit, gridSize } from "../../host/scene/canvas.js";
 import { sourceRadius, lightSources } from "../../host/scene/lights.js";
 import { tokenHeight as tokenHeightOf } from "../../host/walls/heights.js";
@@ -55,9 +56,9 @@ export function litTest(src) {
   return (x, y, z) => litShare(parts, x, y, Number.isFinite(z) ? z * k : undefined);
 }
 
-// Null while the mask has no wall with a top or a raised bottom; without z the point is on the floor.
+// Null while the mask has no roof and no wall with a top or a raised bottom; without z the point is on the floor.
 export function lowShadowTest(src) {
-  const lit = src?.[KEY]?.heights?.finite > 0 ? litTest(src) : null;
+  const st = src?.[KEY], lit = st?.heights?.finite > 0 || st?.roofs ? litTest(src) : null;
   return lit ? (x, y, z) => !(lit(x, y, z) > SHADOW_SHARE) : null;
 }
 
@@ -84,12 +85,23 @@ export function patchDetection(host) {
   host.wrap("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", withDetectShapes, "tokens anywhere in a soft light's radius count as lit");
 }
 
-// A detection shape that leaves out the light's low-wall shadows; contains takes the tested elevation as a third argument.
+// Whether a light comes in through a roof's hole to a point its walls would keep it from, or the point stands on the roof.
+function litPastRoof(source, x, y, elevation) {
+  const st = source[KEY], roofs = st?.maskParts?.roofs, lit = roofs ? litTest(source) : null;
+  if (!lit) return false;
+  const k = pxPerUnit(), eye = eyeAt(x, y, elevation);
+  return [undefined, eye].some(z => {
+    const { dark, cap } = roofOver(roofs.surfaces, st.maskParts.light, x, y, Number.isFinite(z) ? z * k : undefined);
+    return !dark && cap > -Infinity && lit(x, y, z) > SHADOW_SHARE;
+  });
+}
+
+// A detection shape that leaves out the light's low-wall and roof shadows; contains takes the tested elevation as a third argument.
 // A copy: detectShapeFor keeps its shape between builds, and a wrap on that one would stack.
 function ruledShape(source, hard, shape) {
   const ruled = shapeLike(hard, shape.points);
   const base = ruled.contains.bind(ruled);
-  ruled.contains = (x, y, elevation = askedElevation) => base(x, y) && !lowWallHides(lowShadowTest(source), x, y, elevation);
+  ruled.contains = (x, y, elevation = askedElevation) => (base(x, y) ? !lowWallHides(lowShadowTest(source), x, y, elevation) : litPastRoof(source, x, y, elevation));
   return ruled;
 }
 

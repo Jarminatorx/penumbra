@@ -3,6 +3,7 @@
 exports[`settings and hooks > the files that listen for a drawn canvas, in the order they are called 1`] = `
 [
   "effects/soft-shadows/index.js",
+  "host/scene/surfaces.js",
   "effects/soft-shadows/index.js",
   "effects/exposure.js",
   "light/types/spot/index.js",
@@ -42,8 +43,20 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   "closeTokenConfig": [
     "effects/soft-shadows/index.js",
   ],
+  "createRegion": [
+    "host/scene/surfaces.js",
+  ],
+  "createRegionBehavior": [
+    "host/scene/surfaces.js",
+  ],
   "deactivateLightingLayer": [
     "effects/soft-shadows/index.js",
+  ],
+  "deleteRegion": [
+    "host/scene/surfaces.js",
+  ],
+  "deleteRegionBehavior": [
+    "host/scene/surfaces.js",
   ],
   "getSceneControlButtons": [
     "ui/canvas/scene-controls.js",
@@ -107,6 +120,12 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   "sightRefresh": [
     "effects/volumes/index.js",
     "effects/bounce/index.js",
+  ],
+  "updateRegion": [
+    "host/scene/surfaces.js",
+  ],
+  "updateRegionBehavior": [
+    "host/scene/surfaces.js",
   ],
   "updateScene": [
     "effects/volumes/index.js",

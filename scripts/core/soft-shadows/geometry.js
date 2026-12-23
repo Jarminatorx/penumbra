@@ -2,6 +2,7 @@
 // Coordinates are canvas pixels, y down; heights are elevations in px.
 
 import { cross, pointInPolygon, segDistance } from "../polygon.js";
+import { roofOver } from "./roofs.js";
 
 export const MIN_TEXEL = 0.25;
 
@@ -328,8 +329,12 @@ function castingEdges(parts) {
 }
 
 // The share of a light reaching (px, py), 0 to 1. `rooms` is the graph whose closed faces are filled; `walls` the graphs
-// whose edges cast. With `z` (px) the point is that high. `parts` is read once: other walls or lights need a new object.
+// whose edges cast; `roofs` ({ surfaces, openings }) what stands over them, if anything. With `z` (px) the point is that
+// high. `parts` is read once: other walls or lights need a new object.
 export function litShare(parts, px, py, z) {
+  const over = parts.roofs ? roofOver(parts.roofs.surfaces, parts.light, px, py, Number.isFinite(z) ? z : undefined) : null;
+  if (over?.dark) return 0;
+  if (over && over.cap > -Infinity) return shareUnderRoof(parts, over.cap, px, py, z);
   if (sealedOut(parts.rooms.graph, parts.rooms.loc, px, py)) return 0;
   const from = parts.light;
   // segmentOcclusion takes a light at or under its floor for one with no height, so a point as high as the bulb sits just under it.
@@ -341,6 +346,14 @@ export function litShare(parts, px, py, z) {
     tally(sums, c.e, casterOcclusion(c, light, px, py));
     if (sums.full >= 1) return 0;
   }
+  return combineMask(sums.full, sums.limited);
+}
+
+// In a patch of light under a roof's hole, the walls below that roof alone cast.
+function shareUnderRoof({ light, roofs }, cap, px, py, z) {
+  const at = Number.isFinite(z) ? { ...light, floor: Math.min(z, light.z - 1e-3) } : light;
+  const sums = { full: 0, limited: 0 };
+  for (const e of roofs.openings.find(o => o.cap === cap)?.walls ?? []) if (edgeWeight(e, light, 0).use) tally(sums, e, casterOcclusion({ e, mode: 0 }, at, px, py));
   return combineMask(sums.full, sums.limited);
 }
 

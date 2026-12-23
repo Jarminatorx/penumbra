@@ -1,0 +1,109 @@
+// Penumbra – Roofs guided test: what a Define Surface region does to a directional light. Build it with
+// `npx foundry-test guide test/scenes/roofs-check-macro.js`, or run it as GM in a world with Guided Test on.
+(async () => {
+  const test = "Penumbra – Roofs";
+  if (!game.user.isGM) return ui.notifications.warn(`${test}: GM only.`);
+  const guided = game.modules.get("guided-test");
+  if (!guided?.active) return ui.notifications.error(`${test}: needs the Guided Test module, which foundry-test installs in test worlds. Build it with npx foundry-test guide.`);
+  if (!game.modules.get("penumbra")?.active) return ui.notifications.error(`${test}: Penumbra is off in this world.`);
+  const api = game.modules.get("penumbra").api;
+  // These start only on a reload; foundry-test reloads and runs the macro again when it answers reload.
+  if (!api?.softShadows || !api?.directional) {
+    for (const key of ["softShadows.enabled", "directional.enabled"]) await game.settings.set("penumbra", key, true);
+    ui.notifications.warn(`${test}: switched Soft Shadows and Directional on. Reload, then run this again.`);
+    return { reload: true };
+  }
+  const wallProfile = game.modules.get("wall-profile").api;
+
+  const g = 100, sq = n => n * g;
+  const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES, M = CONST.WALL_MOVEMENT_TYPES ?? S;
+  const mark = id => ({ flags: { "guided-test": { id } } });
+  const heights = top => foundry.utils.expandObject(wallProfile.wallBoundsUpdate(0, top));
+  const ROOF = 10, TALL = 1000;
+  const wall = (id, x0, y0, x1, y1) => foundry.utils.mergeObject(
+    { c: [sq(x0), sq(y0), sq(x1), sq(y1)], move: M.NORMAL, sight: S.NORMAL, light: S.NORMAL, sound: S.NORMAL, ...heights(ROOF) }, mark(id));
+  // A low wall inside: the viewer sees over it, and it still casts a shadow.
+  const innerWall = { ...wall("inner", 5.6, 6.2, 6.6, 6.2), sight: S.NONE };
+  const rect = (x0, y0, x1, y1, hole = false) => ({ type: "rectangle", x: sq(x0), y: sq(y0), width: sq(x1 - x0), height: sq(y1 - y0), rotation: 0, hole });
+  const region = (id, name, color, elevation, shapes, more = {}) => ({
+    name, color, shapes, elevation: { bottom: elevation, top: elevation + 1 }, ...more, ...mark(id),
+    behaviors: [{ name: "Define Surface", type: "defineSurface", system: { placement: "bottom", light: true, move: false, sight: false, sound: false } }]
+  });
+  const TOKEN_TINT = "#ff6a3d";
+  const token = (name, x, y, more = {}) => ({
+    name, x: sq(x), y: sq(y), width: 1, height: 1, displayName: CONST.TOKEN_DISPLAY_MODES.ALWAYS, texture: { src: "icons/svg/mystery-man.svg", tint: TOKEN_TINT }, sight: { enabled: false }, ...more
+  });
+  const viewer = { ...token("Player POV", 9.5, 7.5), texture: { src: "icons/svg/eye.svg", tint: TOKEN_TINT }, sight: { enabled: true, range: 0 }, ...mark("viewer") };
+
+  const update = (type, id, changes) => ({ do: "update", type, id, changes });
+  const light = rotation => update("AmbientLight", "sun", { rotation });
+  const roof = (id, on) => update("Region", id, { hidden: !on });
+  const SIDES = ["north", "east", "south", "west"];
+  const sides = top => SIDES.map(id => update("Wall", id, heights(top)));
+  const pan = { do: "pan", x: sq(5.2), y: sq(6), scale: 0.85 };
+  const flip = (label, actions, backLabel, backActions) => [{ label, actions, back: { label: backLabel, actions: backActions } }];
+  const compare = label => `Look, then press ${label} to compare.`;
+  const VIEW = "You look through the Player POV token, which stands inside and has no darkvision.";
+
+  const roofScene = {
+    key: "collapsed-roof", title: "Collapsed roof",
+    data: {
+      width: sq(14), height: sq(12), padding: 0, grid: { size: g, distance: 5, units: "ft" },
+      tokenVision: true, fog: { mode: CONST.FOG_EXPLORATION_MODES.DISABLED }, environment: { darknessLevel: 1, globalLight: { enabled: false } },
+      levels: [{ _id: "defaultLevel0000", name: "Level", elevation: { bottom: 0, top: 20 }, background: { color: "#ffffff" } }],
+      // Bounce does not know of roofs, and would light the floor under them.
+      flags: { penumbra: { bounce: { directional: "off", point: "off" } } }
+    },
+    make: async scene => {
+      await scene.createEmbeddedDocuments("Wall", [wall("north", 3, 3, 11, 3), wall("east", 11, 3, 11, 10), wall("south", 11, 10, 3, 10), wall("west", 3, 10, 3, 3), innerWall]);
+      await scene.createEmbeddedDocuments("Region", [
+        region("roof", "Roof, 10 ft up, with a hole", "#4da3ff", ROOF, [rect(3, 3, 11, 10), rect(5, 3.4, 8, 5.6, true)]),
+        region("canopy", "Canopy, 15 ft up", "#ffb84d", 15, [rect(7, 2.6, 8.2, 3.6)], { hidden: true })
+      ]);
+      await scene.createEmbeddedDocuments("Token", [token("A", 6.7, 6.5), token("B", 3.3, 8), token("C", 3.3, 5.5, { elevation: ROOF }), viewer]);
+      const sun = await api.directional.create({ scene, x: sq(1), y: sq(1), rotation: 0, altitude: 45, epoch: 0 });
+      await sun.update({ "flags.guided-test.id": "sun", "config.color": "#cfe0ff", "config.alpha": 0.6, "config.luminosity": 0.5 });
+    },
+    baseline: [
+      { do: "setting", key: "penumbra.softShadows.enabled", value: true, reload: true },
+      ...sides(ROOF), light(0), roof("roof", true), roof("canopy", false), { do: "viewer", id: "viewer", x: sq(9.5), y: sq(7.5) }
+    ],
+    steps: [
+      {
+        title: "Moonlight falls through the hole", did: `Opened a scene with a house in moonlight. Its roof is a region 10 ft up with a hole in it. ${VIEW}`, you: compare("Take the roof away"),
+        look: "The floor inside the house.", pass: "One patch is lit, about 3 squares wide with a hard edge, and the rest of the floor is black.", fail: "The whole floor is lit, no patch shows, or the patch has no clear edge.",
+        setup: [pan], press: flip("Take the roof away", [roof("roof", false)], "Put the roof back", [roof("roof", true)])
+      },
+      {
+        title: "A wall inside keeps its shadow", did: "Left the roof as it was. A short wall stands inside the house, in the left half of the patch.", you: "Look.",
+        look: "The patch, below that short wall.", pass: "A dark strip runs down from the wall to the patch's lower edge.", fail: "The patch is lit on both sides of the wall.",
+        setup: [pan]
+      },
+      {
+        title: "Tokens: lit in the patch, hidden in the dark", did: "Left the roof as it was. Token A stands in the patch, token B in the dark at the lower left, and token C above it on the left, on top of the roof, 10 ft up.", you: compare("Take the roof away"),
+        look: "The three tokens.", pass: "A and C show, and B does not. With the roof away, B shows too.", fail: "B shows under the roof, or A or C is missing.",
+        setup: [pan], press: flip("Take the roof away", [roof("roof", false)], "Put the roof back", [roof("roof", true)])
+      },
+      {
+        title: "A second roof adds its own shadow", did: "Left the roof as it was. A small canopy, 15 ft up, is hidden.", you: compare("Show the canopy"),
+        look: "The patch's right side.", pass: "The canopy darkens part of it, and the rest of the patch stays lit.", fail: "Nothing changes, or the whole patch goes dark.",
+        setup: [pan], press: flip("Show the canopy", [roof("canopy", true)], "Hide the canopy", [roof("canopy", false)])
+      },
+      {
+        title: "The patch moves with the light", did: "Left the roof as it was.", you: "Press Turn the moon by 30°.",
+        look: "The patch of moonlight.", pass: "It moves to one side in one piece, and nothing stays lit where it was.", fail: "It stays where it was, or leaves a lit piece behind.",
+        setup: [pan], press: flip("Turn the moon by 30°", [light(30)], "Turn the moon back", [light(0)])
+      },
+      {
+        title: "It works with walls of full height", did: "Gave the house's outer walls full height, so without a hole no light could enter.", you: compare("Take the roof away"),
+        look: "The patch of moonlight.", pass: "It looks as it did with 10 ft walls. With the roof away the whole floor is black, because such walls have no end.", fail: "There is no patch while the roof is there.",
+        setup: [...sides(TALL), pan], press: flip("Take the roof away", [roof("roof", false)], "Put the roof back", [roof("roof", true)])
+      }
+    ]
+  };
+
+  return guided.api.build({
+    test, scenes: [roofScene],
+    report: { modules: ["penumbra", "wall-profile"], settings: ["general.quality", "general.lightBlend", "general.brightnessAt", "bounce.enabled"].map(key => `penumbra.${key}`), calls: ["penumbra:status"] }
+  });
+})();
