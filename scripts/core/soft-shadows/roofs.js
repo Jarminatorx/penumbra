@@ -3,9 +3,7 @@
 // through a hole meets walls no taller than the roof, and a closed room under one is not sealed off.
 
 import { pointInPolygon } from "../polygon.js";
-
-// How far (px, along the floor towards the light) a ray runs for each px it rises.
-export const runPerRise = ({ dir, z, floor }) => dir[2] / Math.max(1e-6, z - floor);
+import { edgeReach, holeReach, ROOF_EDGE_FRAG, roofCover, roofView } from "./roof-edge.js";
 
 const shifted = (ring, dx, dy) => ring.map((v, i) => v + (i % 2 ? dy : dx));
 
@@ -31,20 +29,40 @@ export function solidPieces(rings) {
   });
 }
 
-// What the surfaces do to the light that reaches (x, y) at elevation z (px; the floor when left out): `dark` under a
-// solid part, else `cap`, the elevation of the highest roof the ray comes in through or the point stands on; -Infinity
-// with none.
+const signedArea = ring => {
+  let sum = 0;
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) sum += ring[j] * ring[i + 1] - ring[i] * ring[j + 1];
+  return sum;
+};
+
+const edgesKept = new WeakMap();
+// A surface's outlines as [ax, ay, bx, by], its solid part on the side where cross(b - a, p - a) > 0.
+function edgesOf(surface) {
+  let edges = edgesKept.get(surface);
+  if (edges) return edges;
+  edges = [];
+  const add = (ring, solidInside) => {
+    const forward = signedArea(ring) > 0 === solidInside;
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) edges.push(forward ? [ring[j], ring[j + 1], ring[i], ring[i + 1]] : [ring[i], ring[i + 1], ring[j], ring[j + 1]]);
+  };
+  for (const { outer, holes } of solidPieces(surface.rings)) { add(outer, true); for (const hole of holes) add(hole, false); }
+  edgesKept.set(surface, edges);
+  return edges;
+}
+
+// What the surfaces do to the light that reaches (x, y) at elevation z (px; the floor when left out): `cover`, the
+// share of the bulb they hide, and `cap`, the elevation of the highest roof the light comes in through or the point
+// stands on; -Infinity with none, or with the whole bulb hidden.
 export function roofOver(surfaces, light, x, y, z = light.floor) {
-  const run = runPerRise(light);
-  let cap = -Infinity;
+  let cover = 0, cap = -Infinity;
   for (const s of surfaces) {
-    const t = Math.max(0, s.z - z) * run, n = ringsAround(s.rings, x + light.dir[0] * t, y + light.dir[1] * t);
-    if (!n) continue;
-    if (s.z <= z) { if (n % 2) cap = Math.max(cap, s.z); continue; }
-    if (n % 2) return { dark: true, cap: -Infinity };
-    cap = Math.max(cap, s.z);
+    if (s.z <= z) { if (ringsAround(s.rings, x, y) % 2) cap = Math.max(cap, s.z); continue; }
+    const view = roofView(light, s.z - z), px = x + view.dx * view.run, py = y + view.dy * view.run, n = ringsAround(s.rings, px, py);
+    cover += roofCover(edgesOf(s), view, px, py, n % 2 === 1);
+    if (cover >= 1 - 1e-9) return { cover: 1, cap: -Infinity };
+    if ((n && n % 2 === 0) || s.reach?.some(hole => pointInPolygon(hole, px, py))) cap = Math.max(cap, s.z);
   }
-  return { dark: false, cap };
+  return { cover, cap };
 }
 
 function boxOf(rings) {
@@ -65,19 +83,22 @@ function wallsUnder(segments, box, cap, floor) {
     .map(s => ({ ...s, topA: Math.min(s.topA, cap), topB: Math.min(s.topB, cap), left: 0, right: 0 }));
 }
 
-// Where the surfaces fall on the light's floor: `solids`, pieces in shadow, and lowest first `openings`, each roof with
-// holes as { cap, patches (the holes on the floor), walls }.
-export function castRoofs(surfaces, light, segments) {
-  const run = runPerRise(light), solids = [], openings = [];
+// Where the surfaces fall on the light's floor: `solids`, each roof's shadow as { pieces, edges, view }, and lowest first
+// `openings`, each roof with holes as { cap, patches (its holes on the floor, out to where their light ends), walls }.
+// `surfaces` are those given with each hole's `reach`, for roofOver. Clipper: ClipperLib; without it the light ends at the hole's rim.
+export function castRoofs(surfaces, light, segments, Clipper) {
+  const solids = [], openings = [], reaching = [];
   for (const s of [...surfaces].sort((a, b) => a.z - b.z)) {
-    const back = (s.z - light.floor) * run, dx = -light.dir[0] * back, dy = -light.dir[1] * back;
+    const view = roofView(light, s.z - light.floor), dx = -view.dx * view.run, dy = -view.dy * view.run;
     const pieces = solidPieces(s.rings), holes = pieces.flatMap(p => p.holes);
-    for (const { outer, holes } of pieces) solids.push({ outer: shifted(outer, dx, dy), holes: holes.map(h => shifted(h, dx, dy)) });
+    const reach = pieces.flatMap(p => p.holes.flatMap(h => holeReach(h, p.outer, view, Clipper)));
+    reaching.push({ ...s, reach });
+    solids.push({ pieces: pieces.map(({ outer, holes }) => ({ outer: shifted(outer, dx, dy), holes: holes.map(h => shifted(h, dx, dy)) })), edges: edgesOf(s), view });
     if (!holes.length) continue;
-    const patches = holes.map(h => shifted(h, dx, dy));
+    const patches = reach.map(h => shifted(h, dx, dy));
     openings.push({ cap: s.z, patches, walls: wallsUnder(segments, boxOf([...holes, ...patches]), s.z, light.floor) });
   }
-  return { solids, openings };
+  return { surfaces: reaching, solids, openings };
 }
 
 // Pieces as one triangle list. triangulate: e.g. PIXI.utils.earcut.
@@ -90,6 +111,17 @@ export function piecesMesh(pieces, triangulate) {
     flat.push(...points);
   }
   return { aPos: new Float32Array(flat), index: new Uint32Array(index) };
+}
+
+// The floor each edge's soft shadow reaches, as one triangle list that carries its edge at every corner.
+export function edgesMesh(edges, view) {
+  const flat = [], own = [], index = [];
+  for (const edge of edges) {
+    const at = flat.length / 2, hull = edgeReach(edge, view);
+    for (const p of hull) { flat.push(...p); own.push(...edge); }
+    for (let i = 2; i < hull.length; i++) index.push(at, at + i - 1, at + i);
+  }
+  return { aPos: new Float32Array(flat), aEdge: new Float32Array(own), index: new Uint32Array(index) };
 }
 
 // Everything of the surfaces that a light's shadows depend on.
@@ -113,9 +145,26 @@ void main() {
   gl_Position = vec4((projectionMatrix * vec3(vUv * uSize, 1.0)).xy, 0.0, 1.0);
 }`;
 
-export const SOLID_ROOF = { vert: ROOF_VERT, frag: `
+// A roof's hard shadow, which its edges soften.
+export const ROOF_FILL = { vert: ROOF_VERT, frag: `
 precision mediump float;
 void main() { gl_FragColor = vec4(1.0, 0.0, 0.0, 0.0); }` };
+
+export const ROOF_EDGE = {
+  vert: ROOF_VERT.replace("attribute vec2 aPos;", "attribute vec2 aPos;\nattribute vec4 aEdge;\nvarying vec2 vPos;\nvarying vec4 vEdge;").replace("void main() {", "void main() {\n  vPos = aPos;\n  vEdge = aEdge;"),
+  frag: ROOF_EDGE_FRAG
+};
+
+// Hard shadow and edges together, as full occlusion.
+export const ROOF_SUM = { vert: ROOF_VERT, frag: `
+precision mediump float;
+varying vec2 vUv;
+uniform sampler2D uFill;
+uniform sampler2D uEdges;
+void main() {
+  vec4 e = texture2D(uEdges, vUv);
+  gl_FragColor = vec4(clamp(texture2D(uFill, vUv).r + e.g - e.b, 0.0, 1.0), 0.0, 0.0, 0.0);
+}` };
 
 // A patch of light under a hole takes the shadows of the walls below that roof alone, in place of what the mask held.
 export const ROOF_PATCH = { vert: ROOF_VERT, frag: `

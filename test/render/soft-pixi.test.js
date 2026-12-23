@@ -57,6 +57,16 @@ class FakePolygon extends PIXI.Polygon {
   static create(o, cfg) { window.__sweeps = (window.__sweeps ?? 0) + 1; return new FakePolygon([o.x - 60, o.y - 60, o.x + 60, o.y - 60, o.x + 60, o.y + 60, o.x - 60, o.y + 60]); }
 }
 class PointLightSource {
+  // As in Foundry 14: a surface across the line from the light's icon to the point leaves the point unlit.
+  testPoint({ x, y, elevation = 0 }) {
+    const from = this.data.elevation ?? 0;
+    for (const s of window.__surfaces ?? []) {
+      if ((from < s.elevation) === (elevation < s.elevation)) continue;
+      const t = (s.elevation - from) / (elevation - from), at = [this.data.x + (x - this.data.x) * t, this.data.y + (y - this.data.y) * t];
+      if (s.rings.filter(r => new PIXI.Polygon(r).contains(...at)).length % 2) return false;
+    }
+    return this.shape.contains(x, y);
+  }
   constructor({ sourceId }) { this.sourceId = sourceId; this.layers = { background: {}, coloration: {}, illumination: {} }; }
   get radius() { return Math.max(this.data.bright, this.data.dim); }
   initialize(data) {
@@ -92,7 +102,7 @@ class PointLightSource {
 }
 class EffectsCanvasGroup {
   lightSources = new Map();
-  testInsideLight(p) { return [...this.lightSources.values()].some(s => s.shape.contains(p.x, p.y)); }
+  testInsideLight(p) { return [...this.lightSources.values()].some(s => s.testPoint(p)); }
 }
 class AmbientLight { constructor() { this.field = { cleared: 0, clear() { this.cleared++; } }; } _refreshField() { this.fieldPoints = this.lightSource?.shape?.points?.length; } _onDragLeftMove() {} _onDragLeftDrop() {} }
 class LightingLayer { getSnappedPoint(point) { return point; } }
@@ -790,6 +800,11 @@ describe("roofs over a closed room", () => {
     expect(checked).toBeGreaterThan(5000);
     expect(maskOff, "mask against rays").toBe(0);
     expect(shareOff, "litShare against rays").toBe(0);
+  });
+  test("with a big bulb the picture's soft edges are the lit share's", () => {
+    const { between, badCount, bad } = result.roofs.soft;
+    expect(between).toBeGreaterThan(300);
+    expect(badCount, JSON.stringify(bad)).toBe(0);
   });
   test("tokens: lit under the hole and on the roof, dark under the roof, an island, a second roof and an inner wall's shadow", () => {
     expect(result.roofs.tokens).toEqual({ hole: true, solid: false, island: false, secondRoof: false, wallShadow: false, onRoof: true, outside: true });

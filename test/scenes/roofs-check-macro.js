@@ -71,7 +71,7 @@
     steps: [
       {
         title: "Moonlight falls through the hole", did: `Opened a scene with a house in moonlight. Its roof is a region 10 ft up with a hole in it. ${VIEW}`, you: compare("Take the roof away"),
-        look: "The floor inside the house.", pass: "One patch is lit, about 3 squares wide with a hard edge, and the rest of the floor is black.", fail: "The whole floor is lit, no patch shows, or the patch has no clear edge.",
+        look: "The floor inside the house.", pass: "One patch is lit, about 3 squares wide with a slightly soft edge, and the rest of the floor is black.", fail: "The whole floor is lit, no patch shows, or the patch has no clear edge.",
         setup: [pan], press: flip("Take the roof away", [roof("roof", false)], "Put the roof back", [roof("roof", true)])
       },
       {
@@ -81,7 +81,7 @@
       },
       {
         title: "Tokens: lit in the patch, hidden in the dark", did: "Left the roof as it was. Token A stands in the patch, token B in the dark at the lower left, and token C above it on the left, on top of the roof, 10 ft up.", you: compare("Take the roof away"),
-        look: "The three tokens.", pass: "A and C show, and B does not. With the roof away, B shows too.", fail: "B shows under the roof, or A or C is missing.",
+        look: "The three tokens.", pass: "A and C show with their names, and can be targeted. C may look dark, because the floor under it is. B does not show until the roof is away.", fail: "B shows under the roof, or A or C is missing, has no name or can't be targeted.",
         setup: [pan], press: flip("Take the roof away", [roof("roof", false)], "Put the roof back", [roof("roof", true)])
       },
       {
@@ -91,7 +91,7 @@
       },
       {
         title: "The patch moves with the light", did: "Left the roof as it was.", you: "Press Turn the moon by 30°.",
-        look: "The patch of moonlight.", pass: "It moves to one side in one piece, and nothing stays lit where it was.", fail: "It stays where it was, or leaves a lit piece behind.",
+        look: "The patch of moonlight.", pass: "It moves to one side in one piece, nothing stays lit where it was, and no faint line crosses the dark floor or Player POV.", fail: "It stays where it was, leaves a lit piece behind, or a faint line shows round the house's shadow.",
         setup: [pan], press: flip("Turn the moon by 30°", [light(30)], "Turn the moon back", [light(0)])
       },
       {

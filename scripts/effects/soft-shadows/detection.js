@@ -83,6 +83,13 @@ export function patchDetection(host) {
     }
   };
   host.wrap("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", withDetectShapes, "tokens anywhere in a soft light's radius count as lit");
+  // Foundry looks along a line from a light's icon to the point, and a roof across it leaves the point unlit. A
+  // directional light's rays don't start at its icon, so where its mask holds the roofs the line is kept level, at the
+  // light's own elevation, and the shape above answers for them.
+  host.wrap("foundry.canvas.sources.PointLightSource.prototype.testPoint", function (wrapped, point, ...args) {
+    const st = this[KEY], level = Number(this.data?.elevation);
+    return st?.on && st.maskParts?.roofs && Number.isFinite(level) ? wrapped({ ...point, elevation: level }, ...args) : wrapped(point, ...args);
+  }, "a token on or under a roof may count as unlit by a directional light that reaches it");
 }
 
 // Whether a light comes in through a roof's hole to a point its walls would keep it from, or the point stands on the roof.
@@ -91,8 +98,8 @@ function litPastRoof(source, x, y, elevation) {
   if (!lit) return false;
   const k = pxPerUnit(), eye = eyeAt(x, y, elevation);
   return [undefined, eye].some(z => {
-    const { dark, cap } = roofOver(roofs.surfaces, st.maskParts.light, x, y, Number.isFinite(z) ? z * k : undefined);
-    return !dark && cap > -Infinity && lit(x, y, z) > SHADOW_SHARE;
+    const { cap } = roofOver(roofs.surfaces, st.maskParts.light, x, y, Number.isFinite(z) ? z * k : undefined);
+    return cap > -Infinity && lit(x, y, z) > SHADOW_SHARE;
   });
 }
 

@@ -333,14 +333,14 @@ function castingEdges(parts) {
 // high. `parts` is read once: other walls or lights need a new object.
 export function litShare(parts, px, py, z) {
   const over = parts.roofs ? roofOver(parts.roofs.surfaces, parts.light, px, py, Number.isFinite(z) ? z : undefined) : null;
-  if (over?.dark) return 0;
-  if (over && over.cap > -Infinity) return shareUnderRoof(parts, over.cap, px, py, z);
+  if (over?.cover >= 1) return 0;
+  if (over && over.cap > -Infinity) return shareUnderRoof(parts, over, px, py, z);
   if (sealedOut(parts.rooms.graph, parts.rooms.loc, px, py)) return 0;
   const from = parts.light;
   // segmentOcclusion takes a light at or under its floor for one with no height, so a point as high as the bulb sits just under it.
   const light = Number.isFinite(z) ? { ...from, floor: Math.min(z, (from.z ?? Infinity) - 1e-3) } : from;
   const box = reachBox(from, px, py);
-  const sums = { full: 0, limited: 0 };
+  const sums = { full: over?.cover ?? 0, limited: 0 };
   for (const c of castersOf(parts, px, py)) {
     if (clearOf(c, box)) continue;
     tally(sums, c.e, casterOcclusion(c, light, px, py));
@@ -350,9 +350,9 @@ export function litShare(parts, px, py, z) {
 }
 
 // In a patch of light under a roof's hole, the walls below that roof alone cast.
-function shareUnderRoof({ light, roofs }, cap, px, py, z) {
+function shareUnderRoof({ light, roofs }, { cover, cap }, px, py, z) {
   const at = Number.isFinite(z) ? { ...light, floor: Math.min(z, light.z - 1e-3) } : light;
-  const sums = { full: 0, limited: 0 };
+  const sums = { full: cover, limited: 0 };
   for (const e of roofs.openings.find(o => o.cap === cap)?.walls ?? []) if (edgeWeight(e, light, 0).use) tally(sums, e, casterOcclusion({ e, mode: 0 }, at, px, py));
   return combineMask(sums.full, sums.limited);
 }

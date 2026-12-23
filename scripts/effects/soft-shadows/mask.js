@@ -360,7 +360,7 @@ function deferFrom(sources, first) {
   perf.deferred += sources.length - first;
 }
 
-const jobIsStale = (st, job, source) => !job || !st.rt || st.rt.destroyed || job.cache.destroyed || source.destroyed || job.hull?.mesh?.destroyed || job.roofs?.solid.destroyed;
+const jobIsStale = (st, job, source) => !job || !st.rt || st.rt.destroyed || job.cache.destroyed || source.destroyed || job.hull?.mesh?.destroyed || job.roofs?.released;
 
 // The mesh of a job's moving walls, or null with none left to draw.
 function dynamicMesh(job) {

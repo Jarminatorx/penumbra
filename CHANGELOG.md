@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- **A roof's shadow has the light's soft edge.** It was hard while the walls' shadows are soft, so a faint line of light ran where the two met. Both now fade over the same width, set by the light's size, and leave no gap. The patch under a hole has the soft edge too.
+- **A token on a roof counts as lit by a directional light.** It showed as a dim cut-out with no name and could not be targeted. Foundry looks along a line from the light's icon to the token, and the roof crossed it. A directional light's rays do not start at its icon, so Penumbra's own rule now decides (`docs/behaviour-notes.md`, note 25).
+
 ## 2.2.0
 - **Roofs cast shadows from directional lights.** A region with Foundry's Define Surface behavior that restricts light, above the light's floor, darkens the floor by the light's direction and altitude. Holes in the region let the light through, and walls inside the patch of light keep their shadows. Light through a hole meets walls no taller than the roof, so it reaches the floor of a room whose walls have no top. A token in the roof's shadow is unlit by that light; one in the patch, or on top of the roof, is lit (`docs/behaviour-notes.md`, note 25). Lamps, spotlights, lights with Soft Shadows off, and Bounce take no notice of roofs yet.
 - A sixth guided test, Penumbra – Roofs.

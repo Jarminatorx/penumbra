@@ -188,7 +188,8 @@ Fourteen notes have no scene yet; each says what its scene needs.
 
 - **State:** Made after 2.1.1, with roof shadows (Jeremy, 2026-12-22).
 - **In plain terms:** A wall with no top height reaches the sky, so a closed room of such walls gets no light from outside. A house's walls end at its roof in truth. Where a directional light comes in through a hole in a Define Surface region, every wall counts as ending at that region's height, and the closed room is not sealed there.
-- **What the rules see:** A token's square is unlit in a roof's shadow unless its eyes are above that shadow, as for a low wall. A token whose elevation puts its eyes at or above the roof is clear of it. A token in the patch is lit, inside a sealed room too.
+- **What the rules see:** A token's square is unlit in a roof's shadow unless its eyes are above that shadow, as for a low wall. A token whose elevation puts its eyes at or above the roof is clear of it. A token in the patch is lit, inside a sealed room too. Foundry's own test, a line from the light's icon to the token that no roof may cross, is kept level for a directional light, because its rays do not start at its icon. A token on a roof over dark floor shows and can be targeted, but its picture is as dark as the floor under it.
+- **The edge:** A roof's shadow fades over the same width as that of a wall as tall as the roof. Where they meet, the two add up to full shadow.
 - **Limits:** A gap that reaches the region's edge is not a hole: walls beside it need a top height to let light in. A tall wall outside the house that stands in the way of the light into the hole does not stop it. With a directional light's Bounce on and its Dim light on, the floor under the roof still counts as dimly lit, because Bounce does not know of roofs yet.
 - **Why:** Moonlight through a collapsed roof has to work in rooms drawn with Foundry's plain walls. No cost in a scene with no such region.
 - **Scene:** Penumbra – Roofs.
