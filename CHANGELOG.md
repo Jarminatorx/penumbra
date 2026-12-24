@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- **A spotlight's gobo fills its whole pool at Scale 1.** The image ended halfway through the beam's soft edge, so its straight sides showed as hard lines with Tile off. It now reaches the end of the light at any Spotlight and Penumbra angle. Spotlight gobos in existing scenes grow a little, more with a softer beam.
+
 ## 2.5.0
 - **A token behind a moving door is unlit by a light at floor height.** As soon as a Slow Doors door started to open, tokens in the dark behind it counted as lit, though its shadow was drawn. The rules asked the shadow only where a wall had a top or a raised bottom, or a roof stood over the floor; they now ask it for a door's leaf too.
 - **A point light's Shadow Tint ends in a smooth circle.** Its edge followed the half-square cells the tint is worked out in, and floor past it counted as seen with no tint on it: a ragged grey fringe. The tint now fades over the last fifth of the light's radius, and players see its floor as strongly as the tint shows. A spotlight's tint is seen the same way.

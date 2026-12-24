@@ -340,16 +340,13 @@ describe("point lights", () => {
       expect(qM[0], "pool's middle").toBeGreaterThan(0.53);
       expect(Math.abs(back.x - 600), "back to the floor").toBeLessThan(1e-6);
     });
-    // 0.50.28 (kit 1.10.0): the slide's edge at the middle of the soft edge, so Penumbra angle scales it both ways.
-    test("spotlight slide: Penumbra angle scales the image both ways, smoothly (half its angle)", () => {
-      const edgeAt = pen => { const gm = spotGeometry({ lx: 0, ly: 0, lz: 400, tx: 600, ty: 0, tz: 0, cone: 40, penumbra: pen, range: 5000 }); return slideFrame(gm, Lsq, 100).persp.tan; };
-      const t0 = edgeAt(0), tm = edgeAt(-8), tp = edgeAt(8), tp2 = edgeAt(4);
-      expect(tm, "tm < t0").toBeLessThan(t0);
-      expect(tp, "tp > t0").toBeGreaterThan(t0);
-      expect(tp2, "tp2 > t0").toBeGreaterThan(t0);
-      expect(tp2, "tp2 < tp").toBeLessThan(tp);
-      expect(Math.abs(Math.atan(tp) - Math.atan(t0) - 4 * Math.PI / 180), "outwards").toBeLessThan(1e-3);
-      expect(Math.abs(Math.atan(t0) - Math.atan(tm) - 4 * Math.PI / 180), "inwards").toBeLessThan(1e-3);
+    // At Scale 1 the image reaches the end of the beam's light, so its straight sides never show in the soft edge.
+    test("spotlight slide: the image covers the whole pool, soft edge included, at any angle", () => {
+      for (const cone of [20, 44, 80]) for (const penumbra of [-8, 0, 6, 12]) {
+        const gm = spotGeometry({ lx: 0, ly: 0, lz: 400, tx: 300, ty: 0, tz: 0, cone, penumbra, range: 50000 });
+        const { persp } = slideFrame(gm, Lsq, 100), half = cone / 2 + Math.max(0, penumbra);
+        expect(Math.atan(persp.tan) * 180 / Math.PI, `cone ${cone}, penumbra ${penumbra}`).toBeCloseTo(half, 1);
+      }
     });
   });
   // Omni's stretch: a lamp low over the floor (reach ÷ height) stretches the image towards the edge more.
