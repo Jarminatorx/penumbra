@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.6.0
 - **A point light's gobo fades from the Bright radius out to the Dim one.** Its strong colours hid the step from Bright to Dim and stopped short at the edge. The image now darkens slowly at first and is black where the light ends.
 - **The air ends softly at the edge of what a token sees.** That edge ran in blocky steps and bit into the dark beyond it, most of all at high Volumetrics Brightness. The air now fades out just before it.
 - **Ray Fan goes to 100.** At 30 the shafts of a directional light barely spread. At high values the point they spread from can lie on the map.
