@@ -1,7 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **Penumbra can draw another module's shade in its lights.** The next Wall Murals hands over its texture through `api.provideShade`, in place of patching the light shaders beside Penumbra. The order the two modules load in could drop a mural's shadow.
 - For other modules: `api.readLight(source)` gives a light's type, place, height, floor, direction and bulb as its shadows use them. `api.qualityLevel()` gives the Quality level from 1 to 5, and the `penumbraQuality` hook carries it on each change.
+- **An animated light keeps moving when a patch reaches its shader after it is drawn.** Its animation froze until the light was rebuilt.
 - **The checks panel keeps its own look and wording beside another module's copy.** With Slow Doors on at another version, the older panel's styles squeezed the check titles into a narrow column and changed some labels (foundry-test 0.12.1).
 
 ## 2.4.1

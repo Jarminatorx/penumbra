@@ -10,6 +10,7 @@ import { feature as shapeFinish } from "./light/shape/finish.js";
 import { feature as darkTargets } from "./light/look/dark-targets.js";
 import { feature as lightBlend } from "./light/look/blend.js";
 import { feature as softShadows } from "./effects/soft-shadows/index.js";
+import { feature as shade } from "./light/look/shade.js";
 import { feature as exposure } from "./effects/exposure.js";
 import { feature as spot } from "./light/types/spot/index.js";
 import { feature as directional } from "./light/types/directional/index.js";
@@ -42,6 +43,7 @@ start([
   darkTargets,
   lightBlend,
   softShadows,
+  shade,
   exposure,
   spot,
   directional,
