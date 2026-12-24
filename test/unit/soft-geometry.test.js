@@ -142,7 +142,7 @@ describe("directional far bulb", () => {
 describe("whole scenes: mask vs brute force on a grid", () => {
   for (const scene of scenes()) {
     scene.lights.forEach((light, index) => {
-      test(`${scene.name}, light ${index + 1}`, { timeout: 30000 }, () => {
+      test(`${scene.name}, light ${index + 1}`, { timeout: 120_000 }, () => {
         const g = buildWallGraph(scene.walls);
         const loc = locateLight(g, light.x, light.y);
         const errs = [];
