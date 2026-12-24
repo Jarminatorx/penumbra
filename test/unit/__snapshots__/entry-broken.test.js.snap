@@ -63,6 +63,10 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
     "host/scene/surfaces.js",
     "host/scene/surfaces.js",
   ],
+  "destroyRegion": [
+    "host/scene/surfaces.js",
+    "host/scene/surfaces.js",
+  ],
   "getSceneControlButtons": [
     "ui/canvas/scene-controls.js",
   ],
@@ -106,6 +110,10 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   "penumbraVisualize": [
     "effects/soft-shadows/index.js",
     "light/types/spot/index.js",
+  ],
+  "refreshRegion": [
+    "host/scene/surfaces.js",
+    "host/scene/surfaces.js",
   ],
   "renderAmbientLightConfig": [
     "ui/sections/volumes.js",

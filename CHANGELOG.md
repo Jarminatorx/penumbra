@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- **A roof's shadow follows while you edit the roof.** Dragging a Define Surface region, or changing it in its sheet with Preview on, moves the shadow and the Bounce under it before anything is saved. Closing the sheet without saving puts them back.
+- **Two more guided checks:** a roof edited in its sheet (Roofs), and a token in the dark behind an opening door (Lights and shadows).
+
 ## 2.6.0
 - **A point light's gobo fades from the Bright radius out to the Dim one.** Its strong colours hid the step from Bright to Dim and stopped short at the edge. The image now darkens slowly at first and is black where the light ends.
 - **The air ends softly at the edge of what a token sees.** That edge ran in blocky steps and bit into the dark beyond it, most of all at high Volumetrics Brightness. The air now fades out just before it.

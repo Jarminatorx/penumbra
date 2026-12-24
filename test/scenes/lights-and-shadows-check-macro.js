@@ -138,7 +138,7 @@
       });
       // Under the top of an 8 ft door panel: a higher light would pass over it.
       await spotlight({ x: sq(8.5), y: sq(2.5), targetX: sq(7.5), targetY: sq(4.5), elevation: 7, cone: 60, color: "#9fd0ff", alpha: 0.5 }, { name: "Spotlight north of the door" });
-      await scene.createEmbeddedDocuments("Token", [{ ...token("Torch bearer", 3, 3), light: { dim: 25, bright: 12, color: "#ffb060", alpha: 0.4 } }, viewer(9, 8)]);
+      await scene.createEmbeddedDocuments("Token", [{ ...token("Torch bearer", 3, 3), light: { dim: 25, bright: 12, color: "#ffb060", alpha: 0.4 } }, viewer(9, 8), token("B", 8, 6.5)]);
     },
     baseline: [door(CLOSED), see(9, 8)],
     steps: [
@@ -162,6 +162,13 @@
         pass: "No glow stays in the last half second before the door is shut.",
         fail: "A faint glow stays on the floor while the door is all but shut, then goes out at once when it stops. This is issue #14, open when this check was written.",
         setup: [...features(), door(OPEN), AT_DOOR], press: SHUT_DOOR
+      },
+      {
+        title: "A token behind an opening door stays hidden", conditions: "The door is shut, and token B stands in the dark just south of it. The lamp north of the wall is at 0 ft. Bounce is off for this scene.", you: "Press Open the door and watch where token B stands, under the right half of the door.",
+        expect: "Token B is hidden while the door is shut, and shows only once the lamp's light on the floor reaches it.",
+        pass: "B is still hidden as the door starts to open, and appears together with the light.",
+        fail: "B appears on the dark floor as soon as the door starts to move.",
+        setup: [...features(), { do: "scene", changes: { "flags.penumbra.bounce": { directional: "off", point: "off", spot: "off" } } }, AT_DOOR], press: OPEN_DOOR
       }
     ]
   };
