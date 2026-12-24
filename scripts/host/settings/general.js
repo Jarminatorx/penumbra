@@ -46,7 +46,7 @@ function registerSettings() {
 
 function init(host) {
   // Foundry's Performance Mode changing moves "auto" quality too.
-  host.on("clientSettingChanged", key => { if (key === "core.performanceMode") Hooks.callAll("penumbraQuality"); });
+  host.on("clientSettingChanged", key => { if (key === "core.performanceMode") Hooks.callAll("penumbraQuality", qualityLevel()); });
 }
 
 export const feature = defineFeature({
@@ -57,6 +57,8 @@ export const feature = defineFeature({
     // How bright a light shows, 0–1, for Wall Murals' glass glow.
     lightAppears: source => lightAppears(luminosityOf(source)),
     // How much of an image filter (gobo, mural glass) a light's background layer shows, 0–1, by its Brightness.
-    filterLevel: source => filterLevel(luminosityOf(source))
+    filterLevel: source => filterLevel(luminosityOf(source)),
+    // 1 (Lowest) to 5, "auto" worked out; the penumbraQuality hook carries each new level.
+    qualityLevel
   }
 });

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- For other modules: `api.readLight(source)` gives a light's type, place, height, floor, direction and bulb as its shadows use them. `api.qualityLevel()` gives the Quality level from 1 to 5, and the `penumbraQuality` hook carries it on each change.
 - **The checks panel keeps its own look and wording beside another module's copy.** With Slow Doors on at another version, the older panel's styles squeezed the check titles into a narrow column and changed some labels (foundry-test 0.12.1).
 
 ## 2.4.1

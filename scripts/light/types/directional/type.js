@@ -1,4 +1,5 @@
 import { normalAltitude } from "../../../core/flag-schema.js";
+import { MAX_BULB_DEG } from "../../../core/directional-geometry.js";
 import { projMap } from "../../../core/frame-map.js";
 import { gridSize, pxPerUnit } from "../../../host/scene/canvas.js";
 import { sourceRadius } from "../../../host/scene/lights.js";
@@ -96,6 +97,7 @@ export const DIRECTIONAL_TYPE = {
   // parallelShape counts door panels itself when the light draws without a mask.
   stopsAtLightEdges: true,
   writeUniforms: writeDirectionalUniforms,
+  floor: levelBase,
   direction: ({ rotation, toLight, altitude }) => ({ rotation, toLight, altitude }),
   // Soft Shadows: a bulb far upstream, its radius from the angular size and its height from the altitude; the mask covers the scene.
   softSpec(source, base, cfg) {
@@ -108,7 +110,7 @@ export const DIRECTIONAL_TYPE = {
     const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
     const alt = dir.altitude;
     const floor = levelBase(source);
-    const size = Math.min(20, Math.max(0, Number(cfg.size) || 0));
+    const size = Math.min(MAX_BULB_DEG, Math.max(0, Number(cfg.size) || 0));
     return {
       x: cx + D * Math.cos(t), y: cy + D * Math.sin(t),
       // Parallel rays: the same direction and distance from every point.

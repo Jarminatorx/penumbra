@@ -5,6 +5,7 @@ import { feature as general } from "./host/settings/general.js";
 import { feature as lightSettings } from "./ui/canvas/keys.js";
 import { feature as edgeClock } from "./host/walls/edge-clock.js";
 import { feature as interaction } from "./host/frame/interaction.js";
+import { feature as lightReading } from "./light/reading.js";
 import { feature as shapeFinish } from "./light/shape/finish.js";
 import { feature as darkTargets } from "./light/look/dark-targets.js";
 import { feature as lightBlend } from "./light/look/blend.js";
@@ -36,6 +37,7 @@ start([
   lightSettings,
   edgeClock,
   interaction,
+  lightReading,
   shapeFinish,
   darkTargets,
   lightBlend,
