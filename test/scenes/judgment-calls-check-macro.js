@@ -49,6 +49,7 @@
   const GOBO_OFF = flip("Remove the gobo", [gobo("none")], "Put the gobo back", [gobo("stained")]);
   const shadowTint = tint => update("AmbientLight", "lamp", { "flags.penumbra.shadows.tint": tint });
   const TINT_OFF = flip("Remove the shadow tint", [shadowTint("")], "Tint the shadows blue", [shadowTint("#3355aa")]);
+  const tintDim = on => update("AmbientLight", "lamp", { "flags.penumbra.shadows.tintDim": on });
   const AT_GOBO = pan(7, 5.5);
   const goboSpotOff = {
     key: "gobo-spot-off", title: "Notes 1 and 2: a spotlight's gobo with Spotlights off", data: sceneData(14, 11),
@@ -146,14 +147,20 @@
         viewer(10, 8)
       ]);
     },
-    baseline: [shadowTint("#3355aa"), see(10, 8)],
+    baseline: [shadowTint("#3355aa"), tintDim(false), see(10, 8)],
     steps: [
       {
         title: "Note 10. The floor shows, the token on it stays hidden", conditions: "The lamp's shadows have a blue tint, and token B stands in the wall's shadow. You look through the Player POV token, which has no darkvision.",
         expect: "The floor in the shadow to the right of the wall shows in blue, and token B, which stands on it, is hidden.",
-        pass: `Token A shows and token B is hidden: a Shadow Tint colours the shadow for everyone and changes nothing in who is seen. ${right}`,
+        pass: `Token A shows and token B is hidden: on its own, a Shadow Tint colours the shadow for everyone and changes nothing in who is seen. ${right}`,
         fail: "You would have token B seen, since the floor it stands on shows, or you would have the tinted floor hidden from players.",
         setup: [...features(), see(10, 8), AT_SEEN], press: TINT_OFF
+      },
+      {
+        title: "A tint that counts as dim light reveals the token", conditions: "The lamp's shadows have a blue tint, and its “Shadow tint is dim light” box is on. Token B stands in the wall's shadow.", you: compare("Switch the box off"),
+        expect: "Token B shows in the blue shadow, with its name.",
+        pass: "B shows with the box on and is hidden with it off. The blue floor looks the same either way.", fail: "B stays hidden with the box on, or the floor changes with the box.",
+        setup: [...features(), { do: "setting", key: "penumbra.bounce.dimFrom", value: 0.01 }, tintDim(true), see(10, 8), AT_SEEN], press: flip("Switch the box off", [tintDim(false)], "Switch the box on", [tintDim(true)])
       }
     ]
   };

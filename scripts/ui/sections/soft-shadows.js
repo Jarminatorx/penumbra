@@ -29,6 +29,7 @@ export function buildSheetSection(doc, ui) {
         [["default", L("On")], ["off", L("Off")]]))}
       ${ui.row(size.label, size.hint, ui.range(flagField(FLAGS.shadows, sizeKey), val(sizeVal), 0, size.max, size.step, size.unit, { placeholder: size.placeholder }), { cls: "pn-needs-on" })}
       ${ui.row(L("Tint"), L("TintHint"), tintField(flagField(FLAGS.shadows, "tint"), tintOf(f.tint), L("TintNone")), { cls: "pn-tint-row" })}
+      ${ui.row(L("TintDim"), L("TintDimHint"), `<input type="checkbox" name="${flagField(FLAGS.shadows, "tintDim")}" ${f.tintDim === true ? "checked" : ""}>`, { cls: "pn-tint-dim-row" })}
     </div>
     <p class="pn-note pn-cone-note" hidden><i class="fa-solid fa-circle-info"></i>${L("ConeNote")}</p>`;
 
@@ -39,15 +40,16 @@ export function buildSheetSection(doc, ui) {
   };
   const onEdit = () => {
     sync();
-    if (previews) previewSheet(doc, readSheet(fieldset, tintRow));
+    if (previews) previewSheet(doc, readSheet(fieldset, tintRow, dimBox));
   };
   const tintRow = fieldset.querySelector(`[name="${flagField(FLAGS.shadows, "tint")}"]`);
+  const dimBox = fieldset.querySelector(`[name="${flagField(FLAGS.shadows, "tintDim")}"]`);
   // A colour picker sets its own value after its swatch's event, so read again once the event is done.
   const onEditSoon = () => { onEdit(); setTimeout(onEdit, 0); };
   fieldset.addEventListener("input", onEditSoon);
   fieldset.addEventListener("change", onEditSoon);
-  // The light sheet moves the tint field out of the section, and its events then bypass the fieldset.
-  for (const t of ["input", "change"]) tintRow?.addEventListener(t, ev => { if (!fieldset.contains(tintRow)) onEditSoon(ev); });
+  // The light sheet moves the tint's fields out of the section, and their events then bypass the fieldset.
+  for (const el of [tintRow, dimBox]) for (const t of ["input", "change"]) el?.addEventListener(t, ev => { if (!fieldset.contains(el)) onEditSoon(ev); });
   sync();
   return fieldset;
 }
@@ -58,7 +60,7 @@ function tintField(name, value, none) {
   return `<input type="text" name="${name}" value="${value}" placeholder="${none}">`;
 }
 
-function readSheet(root, tintRow = null) {
+function readSheet(root, tintRow = null, dimBox = null) {
   const get = k => root.querySelector(`[name="${flagField(FLAGS.shadows, k)}"]`) ?? (k === "tint" ? tintRow : null);
   const num = el => (el && el.value !== "" && Number.isFinite(Number(el.value)) ? Number(el.value) : null);
   // A <color-picker> holds its own value; otherwise its text box, then its swatch.
@@ -66,7 +68,7 @@ function readSheet(root, tintRow = null) {
   const parts = tintEl?.querySelectorAll?.("input") ?? [];
   const typed = [...parts].find(i => i.type === "text")?.value, swatch = [...parts].find(i => i.type === "color")?.value;
   const own = typeof tintEl?.value === "string" ? tintEl.value : "";
-  return { mode: get("mode")?.value ?? "default", size: num(get("size")), bulb: num(get("bulb")), tint: own || typed || swatch || "" };
+  return { mode: get("mode")?.value ?? "default", size: num(get("size")), bulb: num(get("bulb")), tint: own || typed || swatch || "", tintDim: dimBox?.checked === true };
 }
 
 function injectTokenSheet(app, element) {

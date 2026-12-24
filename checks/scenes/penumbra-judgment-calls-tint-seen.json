@@ -555,6 +555,20 @@
             }
           },
           {
+            "do": "update",
+            "type": "AmbientLight",
+            "id": "lamp",
+            "changes": {
+              "flags": {
+                "penumbra": {
+                  "shadows": {
+                    "tintDim": false
+                  }
+                }
+              }
+            }
+          },
+          {
             "do": "viewer",
             "id": "viewer",
             "x": 1000,
@@ -566,7 +580,7 @@
             "title": "Note 10. The floor shows, the token on it stays hidden",
             "conditions": "The lamp's shadows have a blue tint, and token B stands in the wall's shadow. You look through the Player POV token, which has no darkvision.",
             "expect": "The floor in the shadow to the right of the wall shows in blue, and token B, which stands on it, is hidden.",
-            "pass": "Token A shows and token B is hidden: a Shadow Tint colours the shadow for everyone and changes nothing in who is seen. Pass if this is how it should behave, with a note if a detail should change. Fail, with a note, if it should be otherwise.",
+            "pass": "Token A shows and token B is hidden: on its own, a Shadow Tint colours the shadow for everyone and changes nothing in who is seen. Pass if this is how it should behave, with a note if a detail should change. Fail, with a note, if it should be otherwise.",
             "fail": "You would have token B seen, since the floor it stands on shows, or you would have the tinted floor hidden from players.",
             "setup": [
               {
@@ -643,6 +657,117 @@
                           "penumbra": {
                             "shadows": {
                               "tint": "#3355aa"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "title": "A tint that counts as dim light reveals the token",
+            "conditions": "The lamp's shadows have a blue tint, and its “Shadow tint is dim light” box is on. Token B stands in the wall's shadow.",
+            "you": "Look, then press Switch the box off to compare.",
+            "expect": "Token B shows in the blue shadow, with its name.",
+            "pass": "B shows with the box on and is hidden with it off. The blue floor looks the same either way.",
+            "fail": "B stays hidden with the box on, or the floor changes with the box.",
+            "setup": [
+              {
+                "do": "setting",
+                "key": "penumbra.softShadows.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.spot.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.directional.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.bounce.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.volumes.enabled",
+                "value": true,
+                "reload": true
+              },
+              {
+                "do": "setting",
+                "key": "penumbra.bounce.dimFrom",
+                "value": 0.01
+              },
+              {
+                "do": "update",
+                "type": "AmbientLight",
+                "id": "lamp",
+                "changes": {
+                  "flags": {
+                    "penumbra": {
+                      "shadows": {
+                        "tintDim": true
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "do": "viewer",
+                "id": "viewer",
+                "x": 1000,
+                "y": 800
+              },
+              {
+                "do": "pan",
+                "x": 700,
+                "y": 550,
+                "scale": 1
+              }
+            ],
+            "press": [
+              {
+                "label": "Switch the box off",
+                "actions": [
+                  {
+                    "do": "update",
+                    "type": "AmbientLight",
+                    "id": "lamp",
+                    "changes": {
+                      "flags": {
+                        "penumbra": {
+                          "shadows": {
+                            "tintDim": false
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "back": {
+                  "label": "Switch the box on",
+                  "actions": [
+                    {
+                      "do": "update",
+                      "type": "AmbientLight",
+                      "id": "lamp",
+                      "changes": {
+                        "flags": {
+                          "penumbra": {
+                            "shadows": {
+                              "tintDim": true
                             }
                           }
                         }

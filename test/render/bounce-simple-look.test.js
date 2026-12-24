@@ -9,8 +9,8 @@ import { dirname, join } from "node:path";
 import { beforeAll, describe, expect, test } from "vitest";
 import * as geo from "../../scripts/core/bounce/geometry.js";
 import { parallelLitPolygon } from "../../scripts/core/directional-geometry.js";
-import { simpleAreas, simpleLift, simpleGrid, nearness, halving, nearAtlas, doorGlows, areaAt, planByCells, litCells, areaCells, REACH } from "../../scripts/core/bounce/simple.js";
-import { simpleBuffers } from "../../scripts/core/bounce/mesh.js";
+import { simpleAreas, simpleLift, simpleGrid, nearness, halving, nearAtlas, doorGlows, areaAt, planByCells, litCells, areaCells, withinMap, tintMapRadius, SIMPLE, REACH } from "../../scripts/core/bounce/simple.js";
+import { simpleBuffers, TINT_CAP } from "../../scripts/core/bounce/mesh.js";
 import { raySweep } from "../bounce-scene.mjs";
 import { bigWalls } from "../bounce-big-scene.mjs";
 import { launchGL, newPage, serve, shotPath, writeDataUrl } from "./browser.mjs";
@@ -35,7 +35,7 @@ const toLight = Math.atan2(-travel.y, -travel.x) * 180 / Math.PI;
 const S = 0.1, dark = [0.06, 0.07, 0.1];
 
 const errors = [];
-let areaMs, planMs, glows, lit, res, near2, slant, capRes;
+let areaMs, planMs, glows, lit, res, near2, slant, capRes, tintEdge;
 
 describe("bounce simple look on the big scene", () => {
   beforeAll(async () => {
@@ -185,6 +185,48 @@ describe("bounce simple look on the big scene", () => {
           return { leak, leakAt, nearMin };
         }, { bf: { position: [...bf.position], tint: [...bf.tint], lift: [...bf.lift], fade: [...bf.fade], flags: [...bf.flags], own: [...bf.own], cap: [...bf.cap], index: [...bf.index] }, nr: { data: [...at2.data], w: nr.w, h: nr.h, aw: at2.w, ah: at2.h, cols: at2.cols }, rect: [0, 0, gr.w * gr.cell, gr.h * gr.cell] });
       })();
+      // A point light's Shadow Tint, 400 px round (500, 500), with a wall that throws a shadow to the right: what is seen
+      // and the tint drawn, along rays from the light.
+      tintEdge = await (async () => {
+        const R = { x: 0, y: 0, width: 1000, height: 1000 }, wall = [{ ax: 560, ay: 420, bx: 560, by: 600 }];
+        const ar = simpleAreas({ rect: R, walls: wall, Clipper }), gr = simpleGrid({ rect: R, walls: wall, g: 100 }), ids = areaCells(gr, ar);
+        const shade = [560, 420, 1000, 0, 1000, 1000, 560, 600];
+        const litC = litCells(gr, [[0, 0, 1000, 0, 1000, 1000, 0, 1000]]), dark = litCells(gr, [shade]);
+        for (let c = 0; c < litC.length; c++) if (dark[c]) litC[c] = 0;
+        const m = withinMap(gr, { x: 500, y: 500, r: tintMapRadius(400, gr.cell) }, ids, { litC }), at2 = nearAtlas([m.data], gr);
+        const bf = simpleBuffers([{ polys: ar[0].polys, lift: 0.6, tint: [1, 1, 1], fade: [500, 500, 400, SIMPLE.tintFadeFrom], near: 1, areaId: 1, tile: 0, cap: TINT_CAP }], triangulate);
+        return page.evaluate(async ({ bf, nr, rect }) => {
+          const { SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } = await pageImport("http://test/scripts/core/bounce/mesh.js");
+          const r = new PIXI.Renderer({ width: 1000, height: 1000 });
+          const tex = PIXI.Texture.fromBuffer(new Uint8Array(nr.data), nr.aw, nr.ah, { scaleMode: PIXI.SCALE_MODES.NEAREST, alphaMode: PIXI.ALPHA_MODES.NPM });
+          const geom = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(bf.position), 2).addAttribute("aTint", new Float32Array(bf.tint), 3)
+            .addAttribute("aLift", new Float32Array(bf.lift), 1).addAttribute("aFade", new Float32Array(bf.fade), 4).addAttribute("aFlags", new Float32Array(bf.flags), 4).addAttribute("aOwn", new Float32Array(bf.own), 4).addAttribute("aCap", new Float32Array(bf.cap), 1)
+            .addIndex(new Uint16Array(bf.index));
+          const near = { uNear: tex, uNearRect: new Float32Array(rect), uNearSize: new Float32Array([nr.w, nr.h]), uNearAtlas: new Float32Array([nr.aw, nr.ah, nr.cols]) };
+          const drawn = (frag, more) => {
+            const st = new PIXI.Container();
+            st.addChild(new PIXI.Mesh(geom, PIXI.Shader.from(SIMPLE_VERT, frag, { ...near, ...more })));
+            const rt = PIXI.RenderTexture.create({ width: 1000, height: 1000 });
+            r.render(st, { renderTexture: rt, clear: true });
+            return r.extract.pixels(rt);
+          };
+          const seen = drawn(SIMPLE_SEE_FRAG, {}), look = drawn(SIMPLE_FRAG, { uDark: new Float32Array(3), uBright: new Float32Array([1, 1, 1]), uAdd: 0 });
+          const ends = [];
+          let bare = 0;
+          for (let a = 0; a < 360; a += 3) {
+            const t = a * Math.PI / 180;
+            let end = 0;
+            for (let d = 80; d < 480; d++) {
+              const o = (Math.round(500 + Math.sin(t) * d) * 1000 + Math.round(500 + Math.cos(t) * d)) * 4;
+              if (seen[o] > 127) end = d;
+              // Seen at full strength means tinted at full strength (0.6).
+              bare = Math.max(bare, seen[o] / 255 - look[o] / 255 / 0.6);
+            }
+            ends.push(end);
+          }
+          return { min: Math.min(...ends), max: Math.max(...ends), bare };
+        }, { bf: { position: [...bf.position], tint: [...bf.tint], lift: [...bf.lift], fade: [...bf.fade], flags: [...bf.flags], own: [...bf.own], cap: [...bf.cap], index: [...bf.index] }, nr: { data: [...at2.data], w: gr.w, h: gr.h, aw: at2.w, ah: at2.h, cols: at2.cols }, rect: [0, 0, gr.w * gr.cell, gr.h * gr.cell] });
+      })();
       // A 1000 px square at lift 0.4. A lamp at its middle, bright 200 and dim 400 px, capped at 0.2; then no cap; then a flat cap with no lamp.
       capRes = await (async () => {
         const sq = [0, 0, 1000, 0, 1000, 1000, 0, 1000];
@@ -215,6 +257,11 @@ describe("bounce simple look on the big scene", () => {
   const at = (x, y) => { const i = (Math.round(y * S) * res.wpx + Math.round(x * S)) * 4; return res.px[i] / 255; };
   const darkR = dark[0];
 
+  test("a point light's Shadow Tint ends in a circle, in its shadow too, with no bare floor seen past it", () => {
+    expect(tintEdge.min).toBeGreaterThan(340);
+    expect(tintEdge.max - tintEdge.min).toBeLessThanOrEqual(4);
+    expect(tintEdge.bare).toBeLessThan(0.02);
+  });
   test("open doors glow into the rooms behind", () => {
     expect(glows.length).toBeGreaterThan(0);
   });

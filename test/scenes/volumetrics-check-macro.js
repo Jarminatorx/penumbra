@@ -133,11 +133,11 @@
         setup: [...features, AT_SUN], press: airOff("sun")
       },
       {
-        title: "Ray Fan spreads the shafts", conditions: "The light's Ray Fan is 30.", you: compare("Set Ray Fan back to 2"),
+        title: "Ray Fan spreads the shafts", conditions: "The light's Ray Fan is 100.", you: compare("Set Ray Fan back to 2"),
         expect: "The shafts across the lit floor spread apart like a fan.",
         pass: "They spread apart, where Ray Fan 2 has them side by side.",
         fail: "They run side by side.",
-        setup: [...features, fan(30), AT_SUN], press: flip("Set Ray Fan back to 2", [fan(2)], "Set Ray Fan to 30", [fan(30)])
+        setup: [...features, fan(100), AT_SUN], press: flip("Set Ray Fan back to 2", [fan(2)], "Set Ray Fan to 100", [fan(100)])
       }
     ]
   };

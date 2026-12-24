@@ -59,9 +59,13 @@ export function litTest(src) {
   return test;
 }
 
-// Null while the mask has no roof and no wall with a top or a raised bottom; without z the point is on the floor.
+// Whether the mask draws a shadow that Foundry's sweeps leave out: a wall with a top or a raised bottom, an edge that
+// blocks light alone or moves (a door's leaf, whatever the light's height), a roof.
+const shadowsPastSweeps = st => st?.heights?.finite > 0 || st?.heights?.low > 0 || st?.heights?.dynamic > 0 || !!st?.roofs;
+
+// Null while Foundry's sweeps find every shadow the mask draws; without z the point is on the floor.
 export function lowShadowTest(src) {
-  const st = src?.[KEY], lit = st?.heights?.finite > 0 || st?.roofs ? litTest(src) : null;
+  const st = src?.[KEY], lit = shadowsPastSweeps(st) ? litTest(src) : null;
   return lit ? (x, y, z) => !(lit(x, y, z) > SHADOW_SHARE) : null;
 }
 

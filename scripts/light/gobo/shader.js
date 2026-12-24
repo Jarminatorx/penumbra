@@ -7,6 +7,8 @@ export const GOBO_UNIFORMS = () => ({
   pnGoboFx: new Float32Array([0, 1]), // soft edge half-width (image units), brightness (0-4)
   pnGoboMode: 0, pnGoboPolar: new Float32Array([8, 0]), pnGoboMove: new Float32Array([0, 0]),
   // A brightness lift near the light; the bulb's blur.
+  // A point light's fade from its Bright radius to its Dim one (the share of the radius it covers; 0: none).
+  pnGoboFade: 0,
   pnGoboNear: 0, pnGoboBulb: new Float32Array([0, 0]),
   // The share of the gobo held back in this layer (the background layer, by the light's Brightness).
   pnGoboCut: 0,
@@ -60,6 +62,7 @@ uniform vec2 pnGoboPolar;  // Omni: copies round, perspective k (the light's rea
 uniform vec2 pnGoboMove;   // Omni: spin (turns of one copy), drift (image heights)
 uniform vec2 pnGoboBulb;     // 0.53.0: the bulb's blur at the light's edge (image widths; 0: none), the sharp core (0-1 of the radius)
 uniform float pnGoboNear;     // 0.39: brightness lift at the light (× 1 + this), fading out by half its radius
+uniform float pnGoboFade;     // the outer share of the radius the image darkens over, to black at the edge (0: none)
 uniform float pnGoboCut;      // 0.50.13: the gobo shows × (1 − this) here (0; the background layer: by the light's Brightness; unset = 0 = as before)
 uniform vec3 pnGoboOmni;      // 0.50.25: Omni's Pulse scale, Swirl twist (radians at the bulb), Swirl reach (share of the radius)
 uniform vec3 pnGoboP;         // 0.50.27: a spotlight's slide in perspective: the map's w − 1 (0: an ordinary affine map)
@@ -181,6 +184,8 @@ vec3 penumbraGobo(vec2 uv, float lit) {
   }
   float b = pnGoboFx.y * (1.0 + pnGoboNear * (1.0 - smoothstep(0.0, 0.5, dist)));
   vec3 img = (b <= 1.0 ? c * b : mix(min(c * b, vec3(1.0)), vec3(1.0), clamp((b - 1.0) / 3.0, 0.0, 1.0))) * pnGoboInside(g) * k;
+  // Strong colours hide the step from Bright to Dim, so the image darkens over it, slowly at first.
+  if (pnGoboFade > 0.0) { float t = clamp((dist - 1.0 + pnGoboFade) / pnGoboFade, 0.0, 1.0); img *= 1.0 - t * t; }
   // 0.50.30: the gobo applies in shadow too (what a shadow lets through came through the image as well): a shadow
   // where the image is dark no longer shows as plain light.
   return mix(vec3(1.0), img, pnGoboOn * (1.0 - clamp(pnGoboCut, 0.0, 1.0)));
@@ -203,6 +208,7 @@ export function setGoboUniforms(u, v) {
   u.pnGoboOn = v.pnGoboOn ?? 0;
   if (v.pnGobo) u.pnGobo = v.pnGobo;
   if ("pnGoboNear" in u) u.pnGoboNear = v.pnGoboNear ?? 0;
+  if ("pnGoboFade" in u) u.pnGoboFade = v.pnGoboFade ?? 0;
   u.pnGoboTile = v.pnGoboTile ?? 0;
   if ("pnGoboMode" in u) u.pnGoboMode = v.pnGoboMode ?? 0;
   const vec = (k, d) => {

@@ -20,13 +20,13 @@ test("normalize: defaults, clamping, defaultOn", () => {
   expect(v.falloff).toBe("quadratic");
   expect(v.distance).toBe(null);
   expect(v.rays).toStrictEqual({ brightness: 5, density: 2, scale: 0.1, drift: 10, tint: null });
-  expect(normalizeVolume({ mist: { scale: 0 } }).mist.scale).toBe(0.02);
+  expect(normalizeVolume({ mist: { scale: 0 } }).mist.scale).toBe(0.05);
   expect(normalizeVolume({ rays: { density: 9, scale: 99 } }).rays.density).toBe(3);
   expect(normalizeVolume({ rays: { density: 9, scale: 99 } }).rays.scale).toBe(8);
   expect(d.sourceBlur).toBe(0.5);
   expect(d.sourceGlow).toBe(0.5);
   expect(d.fan).toBe(2);
-  expect(normalizeVolume({ fan: 99 }).fan).toBe(30);
+  expect(normalizeVolume({ fan: 199 }).fan).toBe(100);
   // Tints: hex in any form, or none.
   const t = normalizeVolume({ rays: { tint: "#FFAA00" }, motes: { tint: "0af" }, mist: { tint: "nope" } });
   expect(t.rays.tint).toBe("#ffaa00");

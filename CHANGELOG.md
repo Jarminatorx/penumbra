@@ -4,6 +4,22 @@
 - **Penumbra can draw another module's shade in its lights.** The next Wall Murals hands over its texture through `api.provideShade`, in place of patching the light shaders beside Penumbra. The order the two modules load in could drop a mural's shadow.
 - For other modules: `api.readLight(source)` gives a light's type, place, height, floor, direction and bulb as its shadows use them. `api.qualityLevel()` gives the Quality level from 1 to 5, and the `penumbraQuality` hook carries it on each change.
 - **An animated light keeps moving when a patch reaches its shader after it is drawn.** Its animation froze until the light was rebuilt.
+
+## 2.6.0
+- **A point light's gobo fades from the Bright radius out to the Dim one.** Its strong colours hid the step from Bright to Dim and stopped short at the edge. The image now darkens slowly at first and is black where the light ends.
+- **The air ends softly at the edge of what a token sees.** That edge ran in blocky steps and bit into the dark beyond it, most of all at high Volumetrics Brightness. The air now fades out just before it.
+- **Ray Fan goes to 100.** At 30 the shafts of a directional light barely spread. At high values the point they spread from can lie on the map.
+- **Mist's Scale runs from 0.05 to 2, with 1 in the middle.** 1 now looks as 0.4 did, since larger puffs read as an even haze. Mist on existing lights has smaller puffs.
+- **Bounce comes and goes faster.** Switched on or off, it now takes a tenth of a second in place of a third, and planning again part-way no longer draws the change out. Moving doors and walls keep their slower glide.
+- **A spotlight's gobo fills its whole pool at Scale 1.** The image ended halfway through the beam's soft edge, so its straight sides showed as hard lines with Tile off. It now reaches the end of the light at any Spotlight and Penumbra angle. Spotlight gobos in existing scenes grow a little, more with a softer beam.
+
+## 2.5.0
+- **A token behind a moving door is unlit by a light at floor height.** As soon as a Slow Doors door started to open, tokens in the dark behind it counted as lit, though its shadow was drawn. The rules asked the shadow only where a wall had a top or a raised bottom, or a roof stood over the floor; they now ask it for a door's leaf too.
+- **A point light's Shadow Tint ends in a smooth circle.** Its edge followed the half-square cells the tint is worked out in, and floor past it counted as seen with no tint on it: a ragged grey fringe. The tint now fades over the last fifth of the light's radius, and players see its floor as strongly as the tint shows. A spotlight's tint is seen the same way.
+- **A Shadow Tint can count as dim light.** A light's new "Shadow tint is dim light" box, off by default, lets a token standing in the tinted shade be seen, as Bounce's Dim light box does for its bounce.
+- **"Dim light from" sets how bright shade must be to reveal a token.** One world setting for Bounce and Shadow Tint together, 0 to 1. Its default, 0.01, keeps what counted before.
+
+## 2.4.2
 - **The checks panel keeps its own look and wording beside another module's copy.** With Slow Doors on at another version, the older panel's styles squeezed the check titles into a narrow column and changed some labels (foundry-test 0.12.1).
 
 ## 2.4.1

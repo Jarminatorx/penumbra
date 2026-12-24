@@ -32,10 +32,8 @@ export const UNIT = { x: 0.5, y: 0.5, r: 0.5 };
 export function slideFrame(geom, L, k = 1) {
   const A = geom?.frame?.axis, h = geom?.frame?.h, n = geom?.frame?.targetDist;
   if (!A || !(h > 0) || !(n > 0) || !L?.r) return null;
-  // The slide's edge is the middle of the beam's soft edge, (inner + outer) / 2, so a negative Penumbra angle shrinks
-  // the image as a positive one grows it.
-  const edge = Number.isFinite(geom.inner) ? (geom.inner + geom.outer) / 2 : geom.outer;
-  const tan = Math.tan(Math.min(Math.PI / 2 - 0.01, Math.max(0.005, edge)));
+  // The slide's edge is where the beam's light ends, so at Scale 1 its straight sides never show in the soft edge.
+  const tan = Math.tan(Math.min(Math.PI / 2 - 0.01, Math.max(0.005, geom.outer)));
   let dx = A[0], dy = A[1];
   const fl = Math.hypot(dx, dy);
   if (fl < 1e-6) { dx = 1; dy = 0; } else { dx /= fl; dy /= fl; }
