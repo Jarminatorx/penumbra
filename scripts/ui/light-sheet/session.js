@@ -35,7 +35,7 @@ function writeLight(doc, changes, options = {}) {
 // Fields that change only a light's look, leaving its reach and shadows alone.
 const LOOK_ONLY_CORE = /^(config\.(color|alpha|luminosity|saturation|contrast|shadows|coloration|attenuation)$|config\.(animation|darkness)\.)/;
 const isLookOnly = name => LOOK_ONLY_CORE.test(name) || name.startsWith(flagPrefix(FLAGS.volumes));
-const BOUNCE_LOOK = new Set(["strength", "spread", "dim"].map(key => flagField(FLAGS.bounce, key)));
+const BOUNCE_LOOK = new Set([...["strength", "spread", "dim"].map(key => flagField(FLAGS.bounce, key)), flagField(FLAGS.shadows, "tintDim")]);
 
 function rebuild(doc, perceptionFlags) {
   try {

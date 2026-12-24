@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { simpleAreas, simpleLift, SIMPLE, simpleGrid, nearness, halving, nearAtlas, planByCells, litCells, areaCells, withinMap, tintLift, doorOpenness, doorGlows, areaAt, DOOR, strengthCurve, spreadCurve, DEFAULT_SPREAD, REACH } from "../../scripts/core/bounce/simple.js";
 import { circle, polygonArea } from "../../scripts/core/polygon.js";
 const circlePoly = (x, y, r) => circle(x, y, r, SIMPLE.circleSides);
-import { simpleBuffers, aimLift, easeLifts, EASE_MS, SEE_GAIN, grownPolys, SEE_GROW } from "../../scripts/core/bounce/mesh.js";
+import { simpleBuffers, aimLift, easeLifts, EASE_MS, SWITCH_MS, SEE_GAIN, grownPolys, SEE_GROW } from "../../scripts/core/bounce/mesh.js";
 import * as geo from "../../scripts/core/bounce/geometry.js";
 import { parallelLitPolygon } from "../../scripts/core/directional-geometry.js";
 
@@ -336,6 +336,18 @@ describe("easing", () => {
     easeLifts(new Map([["a", s]]), EASE_MS / 2);
     aimLift(s, 0.2);
     expect(play(s).at(-1)).toBe(1);
+  });
+  test("switched on or off: there in SWITCH_MS, and a mere change still takes EASE_MS", () => {
+    const on = { cur: 0, seen: 0 }, off = { cur: 0.2, seen: 1 }, change = { cur: 0.4, seen: 1 };
+    aimLift(on, 0.2, false, true); aimLift(off, 0, false, true); aimLift(change, 0.2, false, true);
+    easeLifts(new Map([["on", on], ["off", off], ["change", change]]), SWITCH_MS);
+    expect([on.cur, on.seen, off.cur, off.seen]).toEqual([0.2, 1, 0, 0]);
+    expect(change.cur).toBeCloseTo(0.4 - 0.2 * SWITCH_MS / EASE_MS);
+  });
+  test("planning again with the same target doesn't draw the change out", () => {
+    const s = { cur: 0, seen: 0 }, shown = new Map([["a", s]]);
+    for (let i = 0; i < 3; i++) { aimLift(s, 0.3); easeLifts(shown, EASE_MS / 3 + 1); }
+    expect([s.cur, s.seen]).toEqual([0.3, 1]);
   });
   test("at once: no glide", () => {
     const s = { cur: 0.2, seen: 1 };

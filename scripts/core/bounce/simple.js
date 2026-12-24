@@ -23,6 +23,7 @@ export const SIMPLE = {
   relCap: 0.625,    // the most a light's bounce may lift, as a share of its own light there: never brighter than the light
   spotEnd: 2,        // a spotlight's lift ends at this many times its radius,
   spotFadeFrom: 0.75, // fading over the last quarter of that; a lamp's cap ends its own at its radius
+  tintFadeFrom: 0.8,  // a point light's Shadow Tint fades out over the last fifth of its radius
   circleSides: 48
 };
 
@@ -348,6 +349,10 @@ export function withinMap(grid, at, ids, { litC = null, mask = null } = {}) {
   m.areas = areasReached(m.data, ids);
   return m;
 }
+
+// The radius a point light's tint map is made with. The map counts in cells, so its own edge is a staircase; made this
+// much wider, that edge falls outside the light's circle, where the tint has already faded (SIMPLE.tintFadeFrom).
+export const tintMapRadius = (r, cell) => r * 1.1 + 3 * cell;
 
 // A Shadow Tint colour "#rrggbb" as { lift (its brightest channel), tint (the colour at full) }, or null.
 export function tintLift(hex) {

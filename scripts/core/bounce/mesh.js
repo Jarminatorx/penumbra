@@ -74,6 +74,8 @@ export function simpleBuffers(entries, triangulate, { grow = 0, Clipper = null }
 }
 
 export const EASE_MS = 300;
+// A lift that comes or goes while the walls stand still: Bounce switched on or off, a hole covered.
+export const SWITCH_MS = 100;
 
 // One linear step from `cur` towards `target`, `step` being the share of `span` to cover; tiny changes still finish.
 function glide(cur, target, span, step) {
@@ -81,12 +83,12 @@ function glide(cur, target, span, step) {
   return Math.abs(d) <= k ? target : cur + Math.sign(d) * k;
 }
 
-// Steps shown lifts (key → { cur, target, span, seen, seenTarget, seenSpan }) towards their targets, EASE_MS for a full
+// Steps shown lifts (key → { cur, target, span, seen, seenTarget, seenSpan, ms }) towards their targets, `ms` for a full
 // change. Returns whether anything moved.
 export function easeLifts(shown, dt) {
   let moved = false;
-  const step = Math.max(0, dt) / EASE_MS;
   for (const s of shown.values()) {
+    const step = Math.max(0, dt) / (s.ms ?? EASE_MS);
     if (s.cur !== s.target) { s.cur = glide(s.cur, s.target, s.span, step); moved = true; }
     if (s.seen !== s.seenTarget) { s.seen = glide(s.seen, s.seenTarget, s.seenSpan, step); moved = true; }
   }
@@ -95,7 +97,11 @@ export function easeLifts(shown, dt) {
 
 // Sends a shown lift to a new value, at once with `now`. Its seen share goes to 1, or to 0 with a lift that leaves:
 // SEE_GAIN holds a fading lift fully seen until its last frames, and the fog would then close over the shade in one pop.
-export function aimLift(s, target, now = false) {
+// `quick`: a lift that comes or goes takes SWITCH_MS. A new plan with the same target lets the change under way run on,
+// since starting it afresh each time drew it out.
+export function aimLift(s, target, now = false, quick = false) {
+  if (!now && s.target === target) return;
+  s.ms = quick && (target <= 0 || !(s.cur > 0)) ? SWITCH_MS : EASE_MS;
   s.target = target; s.seenTarget = target > 0 ? 1 : 0;
   if (now) { s.cur = s.target; s.seen = s.seenTarget; }
   s.span = s.target - s.cur; s.seenSpan = s.seenTarget - s.seen;
@@ -115,7 +121,7 @@ varying float vLift;
 varying vec4 vFade;
 varying vec4 vFlags;
 varying vec4 vOwn;      // 0.53.4: a lamp's own light: its middle, bright and dim radius (px; dim 0: even, a directional light)
-varying float vCap;     // 0.53.4: the most its bounce may lift there, × its own light (0: no cap)
+varying float vCap;     // 0.53.4: the most its bounce may lift there, × its own light (0: no cap; TINT_CAP: a Shadow Tint)
 // A light's own light at this point, 0-1 of its bright zone: 1 there, half in its dim zone, fading at its edge.
 float ownLight() {
   if (vOwn.w <= 0.0) return 1.0;
@@ -209,15 +215,20 @@ void main() {
   gl_FragColor = vec4(max(c, vec3(0.0)), 1.0);
 }`;
 
+// A Shadow Tint's `cap`: no cap on its lift, and its own rule for seeing (SIMPLE_SEE_FRAG).
+export const TINT_CAP = -1;
+
 // How seen a lifted point is: its lift × this, so fully seen from a lift of 1 / SEE_GAIN up.
 export const SEE_GAIN = 40;
 
 // The same triangles drawn into Foundry's vision.light, under the sight mask so walls still hide: a lifted area counts
 // as lit for what players see and explore.
 export const SIMPLE_SEE_FRAG = `${LIFT_FRAG}void main() {
-  float b = simpleLift();
+  float b = simpleLift(), seen = clamp(b * ${SEE_GAIN.toFixed(1)}, 0.0, 1.0);
+  // A Shadow Tint (cap TINT_CAP) is seen as strongly as it shows: held fully seen to its end, it left a ring of bare floor.
+  if (vCap < 0.0) seen = min(seen, b / max(vLift, 1e-4));
   // Fully seen until the lift is almost nothing (0.51.5: from 1/8 before; Foundry's fog ends where seeing does, a
   // hard, blobby edge in dim shade): the shade has faded to black by the time the fog takes over.
   // Times the lift's seen share, which fades with a lift that comes or goes.
-  gl_FragColor = vec4(clamp(b * ${SEE_GAIN.toFixed(1)}, 0.0, 1.0) * vFlags.y, 0.0, 0.0, 1.0);
+  gl_FragColor = vec4(seen * vFlags.y, 0.0, 0.0, 1.0);
 }`;

@@ -46,7 +46,8 @@ function foundryDefault(doc, name) {
   return v === undefined ? null : { value: v };
 }
 
-const shadowsDefault = key => (key === "mode" ? { value: "default" } : null);
+const SHADOWS_DEFAULTS = { mode: "default", tintDim: false };
+const shadowsDefault = key => (key in SHADOWS_DEFAULTS ? { value: SHADOWS_DEFAULTS[key] } : null);
 const spotDefault = key => (key in FLAGS.spot.defaults ? { value: FLAGS.spot.defaults[key] } : null);
 
 function directionalDefault(key) {

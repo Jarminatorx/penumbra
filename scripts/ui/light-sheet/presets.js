@@ -45,7 +45,7 @@ export const BUILTINS = [
     flags: { gobo: { image: "dots", projection: "omni", copies: 3, spin: 20, blur: 0.1, gain: 1.8, strength: 1 }, shadows: { bulb: 0.3 }, volumes: vol({ rays: { brightness: 1.2, density: 1, scale: 0.6, drift: 3, tint: null }, motes: { brightness: 1.5, density: 0.8, scale: 0.8, drift: 2, tint: null } }), bounce: null } },
   { id: "church", name: "Church light", kind: "directional",
     config: { color: "#fff1d6", alpha: 0.5, animation: { type: null, speed: 5, intensity: 5, reverse: false } },
-    flags: { directional: { altitude: 55, orbit: "off" }, gobo: { image: "stained", path: "", scale: 6, strength: 1 }, shadows: { size: 1.5 }, volumes: vol({ rays: { brightness: 2, density: 0.6, scale: 1, drift: 0.5, tint: null }, motes: { brightness: 1, density: 0.5, scale: 1, drift: 0.5, tint: null }, mist: { brightness: 0.4, density: 0.4, scale: 3, drift: 0.5, tint: null } }), bounce: { mode: "on" } } },
+    flags: { directional: { altitude: 55, orbit: "off" }, gobo: { image: "stained", path: "", scale: 6, strength: 1 }, shadows: { size: 1.5 }, volumes: vol({ rays: { brightness: 2, density: 0.6, scale: 1, drift: 0.5, tint: null }, motes: { brightness: 1, density: 0.5, scale: 1, drift: 0.5, tint: null }, mist: { brightness: 0.4, density: 0.4, scale: 2, drift: 0.5, tint: null } }), bounce: { mode: "on" } } },
   { id: "lantern", name: "Stained lantern", kind: "point", grid: true, macro: "Penumbra: Gobo spin",
     config: { color: "#ffd9a0", alpha: 0.5, dim: 6, bright: 2, animation: { type: "torch", speed: 2, intensity: 2, reverse: false } },
     flags: { gobo: { image: "stained", projection: "omni", copies: 6, blur: 0.15, gain: 1.6, strength: 0.9 }, shadows: { bulb: 0.4 }, volumes: vol({ mist: { brightness: 0.5, density: 0.5, scale: 1.5, drift: 1, tint: null } }), bounce: null } },
@@ -56,12 +56,12 @@ export const BUILTINS = [
   { id: "swamp", name: "Swamp glow", kind: "directional", macro: "Penumbra: Breathe",
     config: { color: "#9ad85a", alpha: 0.45, luminosity: 0.45, saturation: 0.2, animation: { type: null, speed: 5, intensity: 5, reverse: false } },
     flags: { directional: { altitude: 30, orbit: "off" }, motion: { breathe: { period: 7, depth: 0.25 } }, gobo: { image: "leaves", scale: 10, drift: 0.05, driftAngle: 200, blur: 0.5, strength: 0.6 }, shadows: { size: 3 },
-      volumes: vol({ falloff: "smooth", mist: { brightness: 1.1, density: 0.8, scale: 3, drift: 0.4, tint: "#6f9e48" }, motes: { brightness: 0.9, density: 0.25, scale: 1.2, drift: 0.6, tint: "#d8ff8a" }, rays: { brightness: 0.4, density: 0.4, scale: 1.5, drift: 0.3, tint: null } }), bounce: { mode: "on" } } },
+      volumes: vol({ falloff: "smooth", mist: { brightness: 1.1, density: 0.8, scale: 2, drift: 0.4, tint: "#6f9e48" }, motes: { brightness: 0.9, density: 0.25, scale: 1.2, drift: 0.6, tint: "#d8ff8a" }, rays: { brightness: 0.4, density: 0.4, scale: 1.5, drift: 0.3, tint: null } }), bounce: { mode: "on" } } },
   // An off-screen lava field: low red-orange light, very soft shadows, a slow pulse, embers in the air.
   { id: "lava", name: "Lava field", kind: "directional", macro: "Penumbra: Breathe",
     config: { color: "#ff5a1e", alpha: 0.65, luminosity: 0.6, saturation: 0.3, animation: { type: null, speed: 5, intensity: 5, reverse: false } },
     flags: { directional: { altitude: 12, orbit: "off" }, motion: { breathe: { period: 4, depth: 0.35 } }, shadows: { size: 6 },
-      volumes: vol({ mist: { brightness: 0.7, density: 0.5, scale: 2.5, drift: 1.2, tint: "#ff7a30" }, motes: { brightness: 1.4, density: 0.5, scale: 0.6, drift: 3, tint: "#ffb050" } }), bounce: { mode: "on" } } }
+      volumes: vol({ mist: { brightness: 0.7, density: 0.5, scale: 2, drift: 1.2, tint: "#ff7a30" }, motes: { brightness: 1.4, density: 0.5, scale: 0.6, drift: 3, tint: "#ffb050" } }), bounce: { mode: "on" } } }
 ];
 
 const clone = o => (o === undefined ? undefined : JSON.parse(JSON.stringify(o ?? null)));

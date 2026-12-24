@@ -178,7 +178,7 @@ export function entryTests(mode = "on") {
         "penumbra.spot.enabled",
         "penumbra.directional.enabled",
         "penumbra.volumes.enabled", "penumbra.volumes.thisClient", "penumbra.volumes.daylight", "penumbra.volumes.defaultOn", "penumbra.volumes.look",
-        "penumbra.bounce.enabled", "penumbra.bounce.directional", "penumbra.bounce.spot", "penumbra.bounce.point", "penumbra.bounce.tokens", "penumbra.bounce.strength", "penumbra.bounce.spread", "penumbra.bounce.sliders",
+        "penumbra.bounce.enabled", "penumbra.bounce.directional", "penumbra.bounce.spot", "penumbra.bounce.point", "penumbra.bounce.tokens", "penumbra.bounce.strength", "penumbra.bounce.spread", "penumbra.bounce.dimFrom", "penumbra.bounce.sliders",
         // Hidden, so their place shows nowhere.
         "penumbra.migration", "penumbra.migrationVolumes"
       ]);
@@ -198,7 +198,7 @@ export function entryTests(mode = "on") {
     });
     test("Soft Shadows provided the mask service", async () => {
       const { provideMaskService } = await import("../../scripts/light/shape/mask-service.js");
-      const second = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", litTest: () => null, maskOf: () => null, onMaskDrawn: () => () => {} };
+      const second = { isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", tintIsDim: () => false, litTest: () => null, maskOf: () => null, onMaskDrawn: () => () => {} };
       expect(() => provideMaskService(second)).toThrow("a provider is already registered");
     });
     if (OFF) {

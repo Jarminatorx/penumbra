@@ -9,7 +9,7 @@ import { simpleState } from "./state.js";
 const colorRGB = c => (Array.isArray(c?.rgb) ? c.rgb : typeof c === "number" ? [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255] : null);
 
 // Each lift (by its key) eases from what's shown to its new value, or takes it at once (`now`); gone ones ease out.
-// `glide`: the reach maps glide too, as walls move.
+// `glide`: walls move, so the reach maps glide too and a lift that comes or goes takes its time; else it's quick.
 export function setTargets(list, now, glide = false) {
   simpleState.entries = list;
   const shown = simpleState.shown, keys = new Set();
@@ -17,10 +17,10 @@ export function setTargets(list, now, glide = false) {
     keys.add(e.key);
     const s = shown.get(e.key) ?? { cur: 0, seen: 0 };
     s.entry = e;
-    aimLift(s, e.lift, now);
+    aimLift(s, e.lift, now, !glide);
     shown.set(e.key, s);
   }
-  for (const [k, s] of shown) if (!keys.has(k)) { aimLift(s, 0, now); if (s.cur <= 0) shown.delete(k); }
+  for (const [k, s] of shown) if (!keys.has(k)) { aimLift(s, 0, now, !glide); if (s.cur <= 0) shown.delete(k); }
   buildSimple(glide && !now);
 }
 

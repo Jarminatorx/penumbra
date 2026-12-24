@@ -1,6 +1,7 @@
 import * as geo from "../../core/bounce/geometry.js";
 import { edgeSeed } from "../../core/bounce/coverage.js";
-import { SIMPLE, REACH, areaCells, doorGap, doorGlows, halving, nearness, planByCells, simpleAreas, simpleGrid, simpleLift, strengthCurve, withinMap } from "../../core/bounce/simple.js";
+import { TINT_CAP } from "../../core/bounce/mesh.js";
+import { SIMPLE, REACH, areaCells, doorGap, doorGlows, halving, nearness, planByCells, simpleAreas, simpleGrid, simpleLift, strengthCurve, tintMapRadius, withinMap } from "../../core/bounce/simple.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { errorOnce } from "../../core/report.js";
 import { HEIGHT_EPS, spanCover } from "../../core/span-cover.js";
@@ -80,10 +81,10 @@ function planLight(e, plan) {
   return entries;
 }
 
-const tintEntry = (e, area, index, g) => ({ key: `tint|${e.key}|${index}`, light: `tint.${e.key}`, isTint: true, dim: false, areaId: index + 1, polys: area.polys, lift: e.tint.lift, tint: e.tint.tint, fade: [0, 0, 0, 0], area, squares: area.area / (g * g) });
+const tintEntry = (e, area, index, g) => ({ key: `tint|${e.key}|${index}`, light: `tint.${e.key}`, isTint: true, dim: e.dim === true, areaId: index + 1, polys: area.polys, lift: e.tint.lift, tint: e.tint.tint, fade: [0, 0, 0, 0], cap: TINT_CAP, area, squares: area.area / (g * g) });
 
 // Shadow Tint: a flat colour where a light reaches (a directional light's landing areas; a lamp's radius, round walls).
-// Look only: its areas stay unlit for the rules.
+// Look only, unless the light's own Dim light box for its tint is on (rules.js).
 function tintLight(e, plan) {
   const { g, areas, areaIndex } = plan;
   if (e.lightType === "directional") {
@@ -97,10 +98,12 @@ function tintLight(e, plan) {
   const litC = plan.lampLit.has(e.key) ? plan.lampLit.get(e.key) : lampLitCells(simpleState.grid, e.source);
   // A spotlight tints only its beam's pool: its range covers the whole map.
   const mask = describeLight(e.source).pool ? poolMask(simpleState.grid, e.source, d.x, d.y, r) : null;
-  const m = withinMap(simpleState.grid, { x: d.x, y: d.y, r }, simpleState.ids, { litC, mask });
+  // A point light's tint ends in a true circle; a spotlight's follows its beam.
+  const mapR = mask ? r : tintMapRadius(r, simpleState.grid.cell), fade = mask ? [0, 0, 0, 0] : [d.x, d.y, r, SIMPLE.tintFadeFrom];
+  const m = withinMap(simpleState.grid, { x: d.x, y: d.y, r: mapR }, simpleState.ids, { litC, mask });
   simpleState.nearMaps.set(`tint.${e.key}`, m);
   return [...m.areas].filter(id => areas[id - 1])
-    .map(id => ({ ...tintEntry(e, areas[id - 1], id - 1, g), near: 1, nearMap: m, share: 0 }));
+    .map(id => ({ ...tintEntry(e, areas[id - 1], id - 1, g), fade, near: 1, nearMap: m, share: 0 }));
 }
 
 // An entry's lift at a point, faded by distance from its light and by its reach map.
@@ -140,7 +143,7 @@ function doorEntries(entries, doors, { areas, g, Clipper }, withTints) {
     .map(x => ({ ...x, light: `door.${x.door}`, dim: x.dimShare > 0, share: 0, squares: squares(x) }));
   if (!withTints) return glows;
   for (const x of doorGlows({ areas, doors, liftAt: liftFrom(entries, true), Clipper, g })) {
-    glows.push({ ...x, key: `tint|${x.key}`, light: `doortint.${x.door}`, isTint: true, dim: false, share: 0, squares: squares(x) });
+    glows.push({ ...x, key: `tint|${x.key}`, light: `doortint.${x.door}`, isTint: true, cap: TINT_CAP, dim: x.dimShare > 0, share: 0, squares: squares(x) });
   }
   return glows;
 }

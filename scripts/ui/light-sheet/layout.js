@@ -220,27 +220,36 @@ export function addBrightnessRow(host) {
   real.addEventListener("change", pull);
 }
 
-// A rebuilt Soft Shadows section brings a fresh field, which replaces the one moved before.
+// The tint and its Dim light box go under Brightness. A rebuilt Soft Shadows section brings fresh fields, which replace
+// the ones moved before.
 export function placeTintRow(host, soft) {
   const appearance = appearanceFieldset(host);
   if (!appearance) return;
-  const name = flagField(FLAGS.shadows, "tint");
-  const field = soft?.querySelector(`[name="${name}"]`);
-  let row = appearance.querySelector(".pn-tint-moved");
-  if (!field) { if (!soft) row?.remove(); return; }
-  row ??= newTintRow();
-  row.querySelector(".form-fields").replaceChildren(field);
-  soft.querySelector(".pn-tint-row")?.remove();
   const after = appearance.querySelector(".pn-brightness") ?? appearance.querySelector('[name="config.alpha"]')?.closest(".form-group");
-  if (!after) { if (row.parentElement !== appearance) appearance.append(row); }
-  else if (after.nextElementSibling !== row) after.after(row);
+  const tint = moveShadowRow(appearance, soft, { key: "tint", text: "Tint", from: "pn-tint-row", to: "pn-tint-moved" }, after);
+  moveShadowRow(appearance, soft, { key: "tintDim", text: "TintDim", from: "pn-tint-dim-row", to: "pn-tint-dim-moved" }, tint);
 }
 
-function newTintRow() {
+function moveShadowRow(appearance, soft, { key, text, from, to }, after) {
+  const field = soft?.querySelector(`[name="${flagField(FLAGS.shadows, key)}"]`);
+  let row = appearance.querySelector(`.${to}`);
+  if (!field) {
+    if (!soft) row?.remove();
+    return soft ? row : null;
+  }
+  row ??= newMovedRow(text, to);
+  row.querySelector(".form-fields").replaceChildren(field);
+  soft.querySelector(`.${from}`)?.remove();
+  if (!after) { if (row.parentElement !== appearance) appearance.append(row); }
+  else if (after.nextElementSibling !== row) after.after(row);
+  return row;
+}
+
+function newMovedRow(key, cls) {
   const text = k => game.i18n.localize(`PENUMBRA.SoftShadows.Sheet.${k}`);
   const row = document.createElement("div");
-  row.className = "form-group pn-tint-moved";
-  row.innerHTML = `<label>${text("Tint")}</label><div class="form-fields"></div><p class="hint">${text("TintHint")}</p>`;
+  row.className = `form-group ${cls}`;
+  row.innerHTML = `<label>${text(key)}</label><div class="form-fields"></div><p class="hint">${text(`${key}Hint`)}</p>`;
   return row;
 }
 

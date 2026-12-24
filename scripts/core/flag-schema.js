@@ -61,8 +61,8 @@ export const FLAGS = deepFreeze({
       ...VOLUME_ELEMENTS
     },
     limits: {
-      brightness: [0, 5], sourceBlur: [0, 10], sourceGlow: [0, 5], fan: [0, 30],
-      rays: ELEMENT_LIMITS, motes: ELEMENT_LIMITS, mist: { ...ELEMENT_LIMITS, scale: [0.02, 8] }
+      brightness: [0, 5], sourceBlur: [0, 10], sourceGlow: [0, 5], fan: [0, 100],
+      rays: ELEMENT_LIMITS, motes: ELEMENT_LIMITS, mist: { ...ELEMENT_LIMITS, scale: [0.05, 2] }
     }
   },
   volumesLook: { key: "volumesLook" },

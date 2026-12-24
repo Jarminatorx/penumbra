@@ -30,6 +30,10 @@ export const MASK_SERVICE = {
     try { return lightConfig(source).tint ?? ""; }
     catch (err) { errorOnce("soft.shadowTintOf", "Soft Shadows couldn't give a light's Shadow Tint; Bounce uses none", err); return ""; }
   },
+  tintIsDim(source) {
+    try { return lightConfig(source).tintDim; }
+    catch (err) { errorOnce("soft.tintIsDim", "Soft Shadows couldn't say whether a Shadow Tint is dim light; it reveals no token", err); return false; }
+  },
   litTest: source => litTest(source),
   // For Volumetrics: uvRect is the rect the mask was last drawn at.
   maskOf(source) {

@@ -81,7 +81,7 @@ if (VARIANT === "motes") MOTES.forEach(([scale, density], i) => {
   lights.push({ frame: volumeFrame("point", { x, y, radius: 140, shape: ring(x, y) }), color: [1, 0.9, 0.7], seed: 0.3 + i * 0.07,
     vol: { falloff: "constant", sourceGlow: 0, rays: { brightness: 0 }, mist: { brightness: 0 }, motes: { brightness: 2, scale, density } }, label: `scale ${scale}, density ${density}` });
 });
-else if (VARIANT === "mistscale") [0.05, 0.15, 0.4, 1, 3, 8].forEach((scale, i) => {
+else if (VARIANT === "mistscale") [0.05, 0.2, 0.5, 1, 1.5, 2].forEach((scale, i) => {
   const x = 150 + i * 300, y = 750;
   lights.push({ frame: volumeFrame("point", { x, y, radius: 140, shape: ring(x, y) }), color: [0.8, 0.9, 1], seed: 0.3,
     vol: { falloff: "constant", sourceGlow: 0, rays: { brightness: 0 }, motes: { brightness: 0 }, mist: { brightness: 2.5, scale } }, label: `mist scale ${scale}` });

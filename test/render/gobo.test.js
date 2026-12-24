@@ -8,7 +8,7 @@ const { placedFrame, omniStretch, fittedHalves, slideFrame, slideToFloor, FLAT_S
 const { builtinPixels, preparePixels, blurFraction } = await import("../../scripts/core/gobo/image.js");
 const { goboConfig, scaleOf, tileFor } = await import("../../scripts/light/gobo/config.js");
 const { motionAt } = await import("../../scripts/light/gobo/motion.js");
-const { directionalGoboFrame, zoomFrame, coreRadius } = await import("../../scripts/light/gobo/values.js");
+const { directionalGoboFrame, zoomFrame, coreRadius, fadeShare } = await import("../../scripts/light/gobo/values.js");
 await import("../../scripts/light/gobo/shader.js");
 const { projMap } = await import("../../scripts/core/frame-map.js");
 await import("../../scripts/light/look/projection.js");
@@ -340,16 +340,13 @@ describe("point lights", () => {
       expect(qM[0], "pool's middle").toBeGreaterThan(0.53);
       expect(Math.abs(back.x - 600), "back to the floor").toBeLessThan(1e-6);
     });
-    // 0.50.28 (kit 1.10.0): the slide's edge at the middle of the soft edge, so Penumbra angle scales it both ways.
-    test("spotlight slide: Penumbra angle scales the image both ways, smoothly (half its angle)", () => {
-      const edgeAt = pen => { const gm = spotGeometry({ lx: 0, ly: 0, lz: 400, tx: 600, ty: 0, tz: 0, cone: 40, penumbra: pen, range: 5000 }); return slideFrame(gm, Lsq, 100).persp.tan; };
-      const t0 = edgeAt(0), tm = edgeAt(-8), tp = edgeAt(8), tp2 = edgeAt(4);
-      expect(tm, "tm < t0").toBeLessThan(t0);
-      expect(tp, "tp > t0").toBeGreaterThan(t0);
-      expect(tp2, "tp2 > t0").toBeGreaterThan(t0);
-      expect(tp2, "tp2 < tp").toBeLessThan(tp);
-      expect(Math.abs(Math.atan(tp) - Math.atan(t0) - 4 * Math.PI / 180), "outwards").toBeLessThan(1e-3);
-      expect(Math.abs(Math.atan(t0) - Math.atan(tm) - 4 * Math.PI / 180), "inwards").toBeLessThan(1e-3);
+    // At Scale 1 the image reaches the end of the beam's light, so its straight sides never show in the soft edge.
+    test("spotlight slide: the image covers the whole pool, soft edge included, at any angle", () => {
+      for (const cone of [20, 44, 80]) for (const penumbra of [-8, 0, 6, 12]) {
+        const gm = spotGeometry({ lx: 0, ly: 0, lz: 400, tx: 300, ty: 0, tz: 0, cone, penumbra, range: 50000 });
+        const { persp } = slideFrame(gm, Lsq, 100), half = cone / 2 + Math.max(0, penumbra);
+        expect(Math.atan(persp.tan) * 180 / Math.PI, `cone ${cone}, penumbra ${penumbra}`).toBeCloseTo(half, 1);
+      }
     });
   });
   // Omni's stretch: a lamp low over the floor (reach ÷ height) stretches the image towards the edge more.
@@ -505,6 +502,7 @@ const polarRun = opts => page.evaluate(([fs, opts]) => {
   gl.uniform1f(U("pnGoboMode"), 1); gl.uniform2fv(U("pnGoboPolar"), [2, 1]); gl.uniform2fv(U("pnGoboMove"), [0, 0]);
   gl.uniform3fv(U("pnGoboMean"), [0.5, 0.0, 0.5]);
   gl.uniform1f(U("pnGoboNear"), opts.near ?? 0);
+  gl.uniform1f(U("pnGoboFade"), opts.fade ?? 0);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   const px = new Uint8Array(N * N * 4); gl.readPixels(0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, px);
   return { px: [...px] };
@@ -512,7 +510,7 @@ const polarRun = opts => page.evaluate(([fs, opts]) => {
 
 describe("the injected shader in WebGL", () => {
   let browser, fxm, WU, WF;
-  let tiled, single, dimmer, singleBright, brighter, white, banded, polar, polarLift, shadowA, shadowB, litSoft, cutAll, cutHalf, warped, clampTiled, clampMirror, flowed, es3, es3Log;
+  let tiled, single, dimmer, singleBright, brighter, white, banded, polar, polarLift, polarFade, shadowA, shadowB, litSoft, cutAll, cutHalf, warped, clampTiled, clampMirror, flowed, es3, es3Log;
   beforeAll(async () => {
     browser = await launchGL();
     page = await newPage(browser);
@@ -522,6 +520,7 @@ describe("the injected shader in WebGL", () => {
     banded = await run(0, [0.2, 1]);
     polar = await polarRun({});
     polarLift = await polarRun({ near: 0.4 });
+    polarFade = await polarRun({ fade: 0.5 });
     // With Soft Shadows (either patch first): in a shadow (darkness 0.8), what gets through came through the image too (0.50.30).
     const softFirst = injectGobo(injectMask(frag)), goboFirst = injectMask(injectGobo(frag));
     shadowA = await run(1, [0, 3], softFirst, { r: 255, enabled: 1.2 }); shadowB = await run(1, [0, 3], goboFirst, { r: 255, enabled: 1.2 });
@@ -621,6 +620,19 @@ describe("the injected shader in WebGL", () => {
     test("inside the copy: the image", () => {
       expect(isRed(at(tiled, -12, -12)), "red").toBe(true);
       expect(isBlue(at(tiled, 12, -12)), "blue").toBe(true);
+    });
+    test("a point light's image darkens from the Bright radius to black at the Dim one", () => {
+      const lum = (res, x) => Math.max(...at(res, x, 3));
+      expect(polarFade.error, "GLSL error").toBeFalsy();
+      expect(lum(polarFade, 48), "at Bright").toBeGreaterThan(250);
+      expect(lum(polarFade, 74) / 255, "half way").toBeCloseTo(0.75, 1);
+      expect(lum(polarFade, 98), "at Dim").toBeLessThan(25);
+      expect(lum(polar, 98), "no fade").toBeGreaterThan(250);
+    });
+    test("the fade covers what lies outside the Bright circle", () => {
+      expect(fadeShare({ data: { bright: 200 } }, 800)).toBe(0.75);
+      expect(fadeShare({ data: { bright: 800 } }, 800)).toBe(0);
+      expect(fadeShare({ data: {} }, 800)).toBe(1);
     });
     test("tiled: it repeats every 50 px", () => {
       expect(isRed(at(tiled, -62, -12)), "left").toBe(true);

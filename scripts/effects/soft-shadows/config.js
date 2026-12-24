@@ -19,7 +19,7 @@ export function schedulePreviewRefresh() {
   nextFrame("softShadows.settingsPreview", refreshLights);
 }
 
-// Per-light override on Ambient Lights and Tokens: flags.penumbra.shadows = { mode: "default" | "on" | "off", bulb, size, tint }.
+// Per-light override on Ambient Lights and Tokens: flags.penumbra.shadows = { mode: "default" | "on" | "off", bulb, size, tint, tintDim }.
 
 // Unsaved values from an open Token sheet, by document uuid. The Ambient Light sheet changes its light itself
 // (ui/light-sheet/session.js).
@@ -76,7 +76,9 @@ export function lightConfig(source, { still = false } = {}) {
     // Below 1, a light shows through walls.
     darkness: 1,
     // Bounce draws the tint; "" means none.
-    tint: tintOf(f.tint)
+    tint: tintOf(f.tint),
+    // Rules only: tokens in the tint can be seen.
+    tintDim: f.tintDim === true
   };
   return cfg;
 }
