@@ -260,7 +260,7 @@ export function fanApex(frame, fanDeg) {
   if (frame?.lightType !== LIGHT_TYPE.directional || !(fanDeg > 0)) return { dist: 0, apex: [0, 0] };
   const [cx, cy] = frame.icon ?? frame.origin;
   const diag = Math.hypot(frame.rect[2], frame.rect[3]);
-  const dist = diag / (2 * Math.tan((Math.min(fanDeg, 30) * Math.PI / 180) / 2));
+  const dist = diag / (2 * Math.tan((Math.min(fanDeg, LIMITS.fan[1]) * Math.PI / 180) / 2));
   return { dist, apex: [cx - frame.axis[0] * dist, cy - frame.axis[1] * dist] };
 }
 

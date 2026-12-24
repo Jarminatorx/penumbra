@@ -72,7 +72,7 @@ const base = {
   uLightType: 1, uOrigin: frame.origin, uAxis: frame.axis, uLength: frame.length, uSpread: frame.spread,
   uBeamOn: 1, uBeamAxis: frame.beam.axis, uBeamH: frame.beam.h, uBeamCos: [Math.cos(frame.beam.inner), Math.cos(frame.beam.outer)], uBeamDrop: 0,
   uBeamNorm: beamNorm(frame.beam), uBlur: 0, uGlow: 0, uFalloff: FALLOFF[v.falloff], uDistance: falloffDistance(v, frame, 20),
-  uColor: [1, 1, 1], uRays: [0, 0.5, 1, 0], uMotes: [0, 0.5, 1, 0], uMist: [2, 1, 1, 0], uGrid: 100, uTime: 3, uAlpha: 1, uPx: 1, uOctaves: 2, uSamples: 16, uSeed: 0.4, pnGoboOn: 0
+  uColor: [1, 1, 1], uRays: [0, 0.5, 1, 0], uMotes: [0, 0.5, 1, 0], uMist: [2, 1, 2.5, 0], uGrid: 100, uTime: 3, uAlpha: 1, uPx: 1, uOctaves: 2, uSamples: 16, uSeed: 0.4, pnGoboOn: 0
 };
 const wall = (top, bottom = -1e4) => ({ uWallCount: 1, uWallSeg: [-300, 150, 300, 150, ...new Array(4 * MAX_WALLS - 4).fill(0)], uWallZ: [bottom, top, ...new Array(2 * MAX_WALLS - 2).fill(0)] });
 // 0.50.14: a single slide (no Repeat) over the pool, white inside: the beam between lamp and pool keeps its air

@@ -101,6 +101,6 @@ function renderSight(polys) {
     light.removeChild(st.fill);
   }
   st.rect[0] = Number(r.x) || 0; st.rect[1] = Number(r.y) || 0; st.rect[2] = w; st.rect[3] = h;
-  sight.uniforms = { uSightOn: 1, uSightTex: st.rt, uSightRect: st.rect };
+  sight.uniforms = { uSightOn: 1, uSightTex: st.rt, uSightRect: st.rect, uSightTexel: 1 / k };
   return true;
 }

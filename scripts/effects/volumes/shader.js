@@ -11,6 +11,11 @@ const CORE_BODY = 0.9;
 const TOKEN_LIT = 0.35;
 // A spotlight's rays and mist follow the air value to this power: thinner at the beam's edges.
 const CORE_EDGE = 1.8;
+// The air's soft edge at the end of the viewer's sight: a share of a square, and at least this many texels of the sight texture.
+const SIGHT_SOFT = 0.15;
+const SIGHT_TEXELS = 3;
+// A mist Scale of 1 as a share of the size at which puffs read as an even haze round an ordinary lamp.
+const MIST_PUFF = 0.4;
 // The share of the set brightness at the beam's edges and at its core.
 const CORE_GRADE = [0.5 / 0.7, 1.3 / 0.7];
 // The core runs along the axis (fading by CORE_AXIS of the half-angle) and near the lamp (exp(−CORE_NEAR × distance / reach)).
@@ -27,7 +32,7 @@ const WALL_SOFT = 0.02;
 export function fragmentSource({ part = "all", maxSamples = 16 } = {}) {
   const soft = part === "all" || part === "soft" ? 1 : 0;
   const motes = part === "all" || part === "motes" ? 1 : 0;
-  return `#define PART_SOFT ${soft}\n#define PART_MOTES ${motes}\n#define MAX_SAMPLES ${Math.max(1, Math.round(maxSamples))}\n#define MAX_WALLS ${MAX_WALLS}\n#define WALL_SOFT ${WALL_SOFT.toFixed(4)}\n#define CORE_BODY ${CORE_BODY.toFixed(3)}\n#define TOKEN_LIT ${TOKEN_LIT.toFixed(3)}\n#define CORE_EDGE ${CORE_EDGE.toFixed(3)}\n#define CORE_GRADE vec2(${CORE_GRADE.map(v => v.toFixed(4)).join(", ")})\n#define CORE_AXIS ${CORE_AXIS.toFixed(3)}\n#define CORE_NEAR ${CORE_NEAR.toFixed(3)}\n${FRAGMENT_BODY}`;
+  return `#define PART_SOFT ${soft}\n#define PART_MOTES ${motes}\n#define MAX_SAMPLES ${Math.max(1, Math.round(maxSamples))}\n#define MAX_WALLS ${MAX_WALLS}\n#define WALL_SOFT ${WALL_SOFT.toFixed(4)}\n#define CORE_BODY ${CORE_BODY.toFixed(3)}\n#define TOKEN_LIT ${TOKEN_LIT.toFixed(3)}\n#define CORE_EDGE ${CORE_EDGE.toFixed(3)}\n#define SIGHT_SOFT ${SIGHT_SOFT.toFixed(3)}\n#define SIGHT_TEXELS ${SIGHT_TEXELS.toFixed(3)}\n#define MIST_PUFF ${MIST_PUFF.toFixed(3)}\n#define CORE_GRADE vec2(${CORE_GRADE.map(v => v.toFixed(4)).join(", ")})\n#define CORE_AXIS ${CORE_AXIS.toFixed(3)}\n#define CORE_NEAR ${CORE_NEAR.toFixed(3)}\n${FRAGMENT_BODY}`;
 }
 
 // The shader returns transparent in place of discard, which broke later stencil-masked draws in headless Chromium.
@@ -68,6 +73,7 @@ uniform vec4 uTokenRect;      // its rect in scene px (x, y, w, h)
 uniform float uTokenOn;
 uniform sampler2D uSightTex;  // 0.50.22: what the viewer sees, every place in its sight lines counted as lit
 uniform vec4 uSightRect;      // its rect in scene px
+uniform float uSightTexel;    // px of the scene per texel of it
 uniform float uSightOn;
 uniform sampler2D uShadeTex;  // the light's shadow mask (light/shape/mask-service.js maskOf): the air is shaded as the floor is
 uniform vec4 uShadeRect;      // its rect in scene px
@@ -238,6 +244,23 @@ float streaks(float x, float along, float wrapN, float t) {
   return min(acc, 1.0);
 }
 
+// How much of the air here the viewer sees, 0-1. The sight texture is small and its edge steps from texel to texel, so
+// two rings round the point are averaged; the air is gone at the edge itself and full again a ring's width inside it.
+float sightAt(vec2 w) {
+  vec3 s = texture2D(uSightTex, clamp((w - uSightRect.xy) / uSightRect.zw, 0.0, 1.0)).rgb;
+  return max(s.r, max(s.g, s.b));
+}
+float airSeen(vec2 w) {
+  float here = sightAt(w);
+  if (here <= 0.0) return 0.0;
+  float R = max(SIGHT_SOFT * uGrid, SIGHT_TEXELS * uSightTexel), sum = here;
+  for (int i = 0; i < 8; i++) {
+    float a = 0.7853982 * float(i);
+    sum += sightAt(w + R * vec2(cos(a), sin(a))) + sightAt(w + 0.55 * R * vec2(cos(a + 0.3926991), sin(a + 0.3926991)));
+  }
+  return smoothstep(0.55, 1.0, sum / 17.0);
+}
+
 // How strongly the air here is lit (0–1): falloff from a point light, the
 // beam column of a spotlight, flat for a directional light.
 float lightFall(vec2 d, float r) {
@@ -346,7 +369,7 @@ void main() {
     // Mist: slow fbm drifting sideways, thicker where it's lit. Puff size on a curve.
     float mist = 0.0;
     if (uMist.x > 0.0 && fall > 0.0) {
-      float ms = uMist.z < 1.0 ? pow(uMist.z, 1.6) : pow(uMist.z, 0.6);
+      float ms = pow(uMist.z * MIST_PUFF, 1.6);
       float SF = max(uGrid * ms, 0.5);
       vec2 drift = vec2(tF * 0.11, tF * 0.07) * uGrid;
       float m = fbm((vWorld + drift) / (SF * 3.5) + seed);
@@ -377,10 +400,8 @@ void main() {
   }
   col = clamp(col * uAlpha * smoothstep(0.0, 1.0, vDepth), 0.0, 1.0);
   // Only what the viewer sees (0.50.22): none where a wall's height hides the floor (Wall Profile's strips, Murals' eye shadow).
-  if (uSightOn > 0.5) {
-    vec2 sq = (vWorld - uSightRect.xy) / uSightRect.zw;
-    vec3 sv = texture2D(uSightTex, clamp(sq, 0.0, 1.0)).rgb;
-    col *= max(sv.r, max(sv.g, sv.b));
+  if (uSightOn > 0.5 && max(col.r, max(col.g, col.b)) > 0.0) {
+    col *= airSeen(vWorld);
   }
   // Over a token (0.50.21): less air where it's in the air (a share of the token shows through), none where it's out
   // of a beam's height (flying over it, or under it).
@@ -406,7 +427,7 @@ export function defaultUniforms() {
     uLength: 100, uSpread: 0.3, uBeamOn: 0, uBeamAxis: new Float32Array([0, 0, -1]), uBeamH: 1, uBeamCos: new Float32Array([0.95, 0.9]), uBeamDrop: 0, uBeamNorm: 1, uBlur: 50, uGlow: 0.5, uTintR: new Float32Array([1, 1, 1, 0]), uTintM: new Float32Array([1, 1, 1, 0]), uTintF: new Float32Array([1, 1, 1, 0]), uFanApex: new Float32Array([0, 0]), uFanDist: 0, uFalloff: 3, uDistance: 100, uColor: new Float32Array([1, 1, 1]),
     uRays: new Float32Array([1, 0.5, 1, 1]), uMotes: new Float32Array([0.8, 0.5, 1, 1]), uMist: new Float32Array([0.7, 0.5, 1, 1]),
     uGrid: 100, uTime: 0, uAlpha: 1, uPx: 1, uOctaves: 3, uSeed: 0, uSamples: 8, uMoteWide: 1,
-    uSightOn: 0, uSightTex: globalThis.PIXI?.Texture?.WHITE ?? null, uSightRect: new Float32Array([0, 0, 1, 1]),
+    uSightOn: 0, uSightTex: globalThis.PIXI?.Texture?.WHITE ?? null, uSightRect: new Float32Array([0, 0, 1, 1]), uSightTexel: 1,
     uTokenOn: 0, uTokenCut: globalThis.PIXI?.Texture?.WHITE ?? null, uTokenRect: new Float32Array([0, 0, 1, 1]),
     uShadeOn: 0, uShadeTex: globalThis.PIXI?.Texture?.WHITE ?? null, uShadeRect: new Float32Array([0, 0, 1, 1]), uShadeDark: 1,
     uGoboRect: new Float32Array([0, 0, 1]), uWallSeg: new Float32Array(4 * MAX_WALLS), uWallZ: new Float32Array(2 * MAX_WALLS), uWallCount: 0,

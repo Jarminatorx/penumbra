@@ -2,6 +2,9 @@
 
 ## Unreleased
 - **A point light's gobo fades from the Bright radius out to the Dim one.** Its strong colours hid the step from Bright to Dim and stopped short at the edge. The image now darkens slowly at first and is black where the light ends.
+- **The air ends softly at the edge of what a token sees.** That edge ran in blocky steps and bit into the dark beyond it, most of all at high Volumetrics Brightness. The air now fades out just before it.
+- **Ray Fan goes to 100.** At 30 the shafts of a directional light barely spread. At high values the point they spread from can lie on the map.
+- **Mist's Scale runs from 0.05 to 2, with 1 in the middle.** 1 now looks as 0.4 did, since larger puffs read as an even haze. Mist on existing lights has smaller puffs.
 - **Bounce comes and goes faster.** Switched on or off, it now takes a tenth of a second in place of a third, and planning again part-way no longer draws the change out. Moving doors and walls keep their slower glide.
 - **A spotlight's gobo fills its whole pool at Scale 1.** The image ended halfway through the beam's soft edge, so its straight sides showed as hard lines with Tile off. It now reaches the end of the light at any Spotlight and Penumbra angle. Spotlight gobos in existing scenes grow a little, more with a softer beam.
 
