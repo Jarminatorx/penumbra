@@ -197,3 +197,11 @@ Fourteen notes have no scene yet; each says what its scene needs.
 - **Limits:** A gap that reaches the region's edge is not a hole: walls beside it need a top height to let light in. A tall wall outside the house that stands in the way of the light into the hole does not stop it.
 - **Why:** Moonlight through a collapsed roof has to work in rooms drawn with Foundry's plain walls. No cost in a scene with no such region.
 - **Scene:** Penumbra – Roofs.
+
+## 26. A light slopes from Bright to Dim
+
+- **State:** Made after 2.6.0, from Jeremy's note on the Judgment Calls test's last check.
+- **In plain terms:** Foundry draws a light as two levels: Bright, a quick drop round the Bright radius, then one level Dim part until the light fades out. The eye reads the start of that level part as a dark ring. Penumbra now spreads a little over half of the drop out to where the light fades, so the level part slopes. The Bright radius still shows.
+- **What the rules see:** Nothing changes: Bright and Dim end where they did.
+- **Why:** The ring is a trick of the eye, and Attenuation hides it only by dimming the outer part of the light. A full slope hides it best and hides the Bright radius too. No cost.
+- **Scene:** any light with a Dim radius well past its Bright one.
