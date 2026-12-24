@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- **A token behind a moving door is unlit by a light at floor height.** As soon as a Slow Doors door started to open, tokens in the dark behind it counted as lit, though its shadow was drawn. The rules asked the shadow only where a wall had a top or a raised bottom, or a roof stood over the floor; they now ask it for a door's leaf too.
+- **A point light's Shadow Tint ends in a smooth circle.** Its edge followed the half-square cells the tint is worked out in, and floor past it counted as seen with no tint on it: a ragged grey fringe. The tint now fades over the last fifth of the light's radius, and players see its floor as strongly as the tint shows. A spotlight's tint is seen the same way.
+
 ## 2.4.2
 - **The checks panel keeps its own look and wording beside another module's copy.** With Slow Doors on at another version, the older panel's styles squeezed the check titles into a narrow column and changed some labels (foundry-test 0.12.1).
 

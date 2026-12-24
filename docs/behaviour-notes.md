@@ -70,7 +70,7 @@ Fourteen notes have no scene yet; each says what its scene needs.
 ## 9. Shadow Tint shows where the lamp's own light is weaker than it
 
 - **State:** Made in 0.52.0, before the restructuring; found in step 10. The recommendation is to keep it.
-- **In plain terms:** The tint is one flat colour over everything the lamp reaches, and the canvas shows whichever is brighter, the lamp's light or the tint. In a shadow that is the tint. It is also the tint towards the edge of the lamp's reach, where the lamp's own light has faded below it: a strong tint draws a ring of its colour round the lamp's pool.
+- **In plain terms:** The tint is one flat colour over everything the lamp reaches, and the canvas shows whichever is brighter, the lamp's light or the tint. In a shadow that is the tint. It is also the tint towards the edge of the lamp's reach, where the lamp's own light has faded below it: a strong tint draws a ring of its colour round the lamp's pool. A point light's tint fades out over the last fifth of its radius, and its floor is seen as strongly as the tint shows.
 - **Why keep it:** Fill light on a set covers more than the shadows, and it shows wherever the key is weak. A tint chosen darker than the lamp's dim light draws no ring. Bounce's own lift is held under the lamp's own light since 0.53.4, because a bounce brighter than its source is wrong; a tint is a colour the user chose. The alternative fades the tint with the lamp's own light, so it shows in shadows alone and is half as strong in the lamp's dim zone. No cost either way.
 - **Scene:** "Note 3: Shadow Tint behind a short wall", check 4.
 

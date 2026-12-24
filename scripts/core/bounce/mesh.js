@@ -115,7 +115,7 @@ varying float vLift;
 varying vec4 vFade;
 varying vec4 vFlags;
 varying vec4 vOwn;      // 0.53.4: a lamp's own light: its middle, bright and dim radius (px; dim 0: even, a directional light)
-varying float vCap;     // 0.53.4: the most its bounce may lift there, × its own light (0: no cap)
+varying float vCap;     // 0.53.4: the most its bounce may lift there, × its own light (0: no cap; TINT_CAP: a Shadow Tint)
 // A light's own light at this point, 0-1 of its bright zone: 1 there, half in its dim zone, fading at its edge.
 float ownLight() {
   if (vOwn.w <= 0.0) return 1.0;
@@ -209,15 +209,20 @@ void main() {
   gl_FragColor = vec4(max(c, vec3(0.0)), 1.0);
 }`;
 
+// A Shadow Tint's `cap`: no cap on its lift, and its own rule for seeing (SIMPLE_SEE_FRAG).
+export const TINT_CAP = -1;
+
 // How seen a lifted point is: its lift × this, so fully seen from a lift of 1 / SEE_GAIN up.
 export const SEE_GAIN = 40;
 
 // The same triangles drawn into Foundry's vision.light, under the sight mask so walls still hide: a lifted area counts
 // as lit for what players see and explore.
 export const SIMPLE_SEE_FRAG = `${LIFT_FRAG}void main() {
-  float b = simpleLift();
+  float b = simpleLift(), seen = clamp(b * ${SEE_GAIN.toFixed(1)}, 0.0, 1.0);
+  // A Shadow Tint (cap TINT_CAP) is seen as strongly as it shows: held fully seen to its end, it left a ring of bare floor.
+  if (vCap < 0.0) seen = min(seen, b / max(vLift, 1e-4));
   // Fully seen until the lift is almost nothing (0.51.5: from 1/8 before; Foundry's fog ends where seeing does, a
   // hard, blobby edge in dim shade): the shade has faded to black by the time the fog takes over.
   // Times the lift's seen share, which fades with a lift that comes or goes.
-  gl_FragColor = vec4(clamp(b * ${SEE_GAIN.toFixed(1)}, 0.0, 1.0) * vFlags.y, 0.0, 0.0, 1.0);
+  gl_FragColor = vec4(seen * vFlags.y, 0.0, 0.0, 1.0);
 }`;

@@ -573,6 +573,19 @@ beforeAll(async () => {
         for (let i = 0; i < still.length; i++) diff = Math.max(diff, Math.abs(still[i] - moving[i]));
         out.door.diff = diff;
         out.door.baseFreed = !st.baseRt;
+        // A light at floor height, with only a door's leaf in its way: the rules follow the mask, as with a low wall.
+        // The stand-in for Foundry's sweep reaches 60 px and stops at nothing.
+        canvas.edges.set("leaf", { id: "leaf", type: "wall", a: { x: 0, y: 130 }, b: { x: 40, y: 130 }, light: 20, direction: 0 });
+        init();
+        const others = [...canvas.effects.lightSources];
+        canvas.effects.lightSources.clear();
+        canvas.effects.lightSources.set(light.sourceId, light);
+        const litAt = (x, y) => canvas.effects.testInsideLight({ x, y, elevation: 0 });
+        const { z, finite, dynamic } = st.heights;
+        out.door.rules = { z, finite, dynamic, behind: litAt(20, 152), inFront: litAt(20, 115), beside: litAt(72, 110) };
+        canvas.effects.lightSources.clear();
+        for (const [k, v] of others) canvas.effects.lightSources.set(k, v);
+        canvas.edges.delete("leaf");
         light.destroy();
         canvas.edges.delete("door");
         settleEdges();
@@ -708,6 +721,9 @@ test("no page errors", () => {
 });
 
 describe("door moving", () => {
+  test("a token behind the leaf is unlit by a light at floor height", () => {
+    expect(result.door.rules).toEqual({ z: null, finite: 0, dynamic: 1, behind: false, inFront: true, beside: true });
+  });
   test("copied base + moving door = the same mask as drawing it all; base freed once the door stops", () => {
     expect(result.door.diff).toBeLessThanOrEqual(2);
     expect(result.door.baseFreed).toBeTruthy();
