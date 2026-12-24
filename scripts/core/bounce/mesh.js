@@ -74,6 +74,8 @@ export function simpleBuffers(entries, triangulate, { grow = 0, Clipper = null }
 }
 
 export const EASE_MS = 300;
+// A lift that comes or goes while the walls stand still: Bounce switched on or off, a hole covered.
+export const SWITCH_MS = 100;
 
 // One linear step from `cur` towards `target`, `step` being the share of `span` to cover; tiny changes still finish.
 function glide(cur, target, span, step) {
@@ -81,12 +83,12 @@ function glide(cur, target, span, step) {
   return Math.abs(d) <= k ? target : cur + Math.sign(d) * k;
 }
 
-// Steps shown lifts (key → { cur, target, span, seen, seenTarget, seenSpan }) towards their targets, EASE_MS for a full
+// Steps shown lifts (key → { cur, target, span, seen, seenTarget, seenSpan, ms }) towards their targets, `ms` for a full
 // change. Returns whether anything moved.
 export function easeLifts(shown, dt) {
   let moved = false;
-  const step = Math.max(0, dt) / EASE_MS;
   for (const s of shown.values()) {
+    const step = Math.max(0, dt) / (s.ms ?? EASE_MS);
     if (s.cur !== s.target) { s.cur = glide(s.cur, s.target, s.span, step); moved = true; }
     if (s.seen !== s.seenTarget) { s.seen = glide(s.seen, s.seenTarget, s.seenSpan, step); moved = true; }
   }
@@ -95,7 +97,11 @@ export function easeLifts(shown, dt) {
 
 // Sends a shown lift to a new value, at once with `now`. Its seen share goes to 1, or to 0 with a lift that leaves:
 // SEE_GAIN holds a fading lift fully seen until its last frames, and the fog would then close over the shade in one pop.
-export function aimLift(s, target, now = false) {
+// `quick`: a lift that comes or goes takes SWITCH_MS. A new plan with the same target lets the change under way run on,
+// since starting it afresh each time drew it out.
+export function aimLift(s, target, now = false, quick = false) {
+  if (!now && s.target === target) return;
+  s.ms = quick && (target <= 0 || !(s.cur > 0)) ? SWITCH_MS : EASE_MS;
   s.target = target; s.seenTarget = target > 0 ? 1 : 0;
   if (now) { s.cur = s.target; s.seen = s.seenTarget; }
   s.span = s.target - s.cur; s.seenSpan = s.seenTarget - s.seen;

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Bounce comes and goes faster.** Switched on or off, it now takes a tenth of a second in place of a third, and planning again part-way no longer draws the change out. Moving doors and walls keep their slower glide.
 - **A spotlight's gobo fills its whole pool at Scale 1.** The image ended halfway through the beam's soft edge, so its straight sides showed as hard lines with Tile off. It now reaches the end of the light at any Spotlight and Penumbra angle. Spotlight gobos in existing scenes grow a little, more with a softer beam.
 
 ## 2.5.0
