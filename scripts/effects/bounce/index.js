@@ -51,6 +51,7 @@ function registerSettings() {
   });
   range("strength", FLAGS.bounce.defaults.strength, 1, 0.01);
   range("spread", DEFAULT_SPREAD, 1, 0.01);
+  range("dimFrom", 0.01, 1, 0.01);
   // One reset by the GM puts Strength and Spread values saved on the earlier scale onto the 0–1 defaults.
   game.settings.register(MODULE_ID, S("sliders"), { scope: "world", config: false, type: Number, default: 0 });
   Hooks.once("ready", async () => {

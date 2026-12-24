@@ -50,7 +50,7 @@ export function tintEmitters() {
     if (!t) continue;
     const lightType = doc.documentName === "Token" ? "token" : typeInForce(doc);
     if (lightType === "target" || (lightType === "directional" && !describeLight(source).direction)) continue;
-    out.push({ ...e, lightType, tint: t });
+    out.push({ ...e, lightType, tint: t, dim: maskService().tintIsDim(source) });
   }
   return out;
 }

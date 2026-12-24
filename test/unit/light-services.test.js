@@ -3,10 +3,10 @@ import { maskService, provideMaskService, provideShade, shadesOf } from "../../s
 import { finishShapes, onShapesFinished } from "../../scripts/light/shape/finish.js";
 
 describe("the mask service", () => {
-  const whole = () => ({ isSoft: () => true, bulbOf: () => ({ px: 9 }), shadowTintOf: () => "#102030", litTest: () => () => 1, maskOf: () => ({ rect: [0, 0, 1, 1] }), onMaskDrawn: () => () => {} });
+  const whole = () => ({ isSoft: () => true, bulbOf: () => ({ px: 9 }), shadowTintOf: () => "#102030", tintIsDim: () => true, litTest: () => () => 1, maskOf: () => ({ rect: [0, 0, 1, 1] }), onMaskDrawn: () => () => {} });
   test("with no provider: hard shadows, no bulb, no Shadow Tint, no lit test, no mask", () => {
     const service = maskService();
-    expect([service.isSoft({}), service.bulbOf({}), service.shadowTintOf({}), service.litTest({}), service.maskOf({})]).toStrictEqual([false, null, "", null, null]);
+    expect([service.isSoft({}), service.bulbOf({}), service.shadowTintOf({}), service.tintIsDim({}), service.litTest({}), service.maskOf({})]).toStrictEqual([false, null, "", false, null, null]);
   });
   test("with no provider: a listener for a drawn mask gets a function that ends the subscription, and no call", () => {
     let calls = 0;
@@ -14,7 +14,7 @@ describe("the mask service", () => {
     expect(stop()).toBeUndefined();
     expect(calls).toBe(0);
   });
-  for (const name of ["isSoft", "bulbOf", "shadowTintOf", "litTest", "maskOf", "onMaskDrawn"]) {
+  for (const name of ["isSoft", "bulbOf", "shadowTintOf", "tintIsDim", "litTest", "maskOf", "onMaskDrawn"]) {
     test(`a provider without ${name} is refused by name, and the fallback stays`, () => {
       const lacking = whole();
       delete lacking[name];

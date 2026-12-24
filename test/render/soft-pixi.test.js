@@ -331,6 +331,10 @@ beforeAll(async () => {
         out.sheet.tintField = !!tintEl;
         tintEl.value = "#336699"; tintEl.dispatchEvent(new Event("input", { bubbles: true }));
         out.sheet.tintPreview = api.config(tok).tint;
+        const dimEl = form.querySelector('[name="flags.penumbra.shadows.tintDim"]');
+        out.sheet.tintDim = [api.config(tok).tintDim];
+        dimEl.checked = true; dimEl.dispatchEvent(new Event("change", { bubbles: true }));
+        out.sheet.tintDim.push(api.config(tok).tintDim);
         tintEl.value = "#000000"; tintEl.dispatchEvent(new Event("input", { bubbles: true }));
         out.sheet.tintBlack = api.config(tok).tint;
         Hooks.callAll("closeTokenConfig", { document: tok.object.document });
@@ -429,7 +433,7 @@ beforeAll(async () => {
       {
         const { finishShapes } = await pageImport("http://t/scripts/light/shape/finish.js");
         const { provideMaskService } = await pageImport("http://t/scripts/light/shape/mask-service.js");
-        try { provideMaskService({ isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", litTest: () => null, maskOf: () => null, onMaskDrawn: () => () => {} }); }
+        try { provideMaskService({ isSoft: () => false, bulbOf: () => null, shadowTintOf: () => "", tintIsDim: () => false, litTest: () => null, maskOf: () => null, onMaskDrawn: () => () => {} }); }
         catch (err) { out.hook = String(err.message).includes("a provider is already registered"); }
         const Base = foundry.canvas.sources.PointLightSource;
         // Pool: the box x ∈ [-150, 150], y ∈ [0, 400] (around a light at (0, 200)).
@@ -789,6 +793,7 @@ describe("the light sheet", () => {
     expect(s.tintField).toBeTruthy();
     expect(s.tintPreview).toBe("#336699");
     expect(s.tintBlack).toBe("");
+    expect(s.tintDim, "its Dim light box: off, then ticked").toEqual([false, true]);
     expect(s.noDarkness).toBeTruthy();
     expect(s.legacy.darkness).toBe(1);
   });

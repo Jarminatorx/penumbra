@@ -1,11 +1,16 @@
 import { SEE_GAIN } from "../../core/bounce/mesh.js";
 import { errorOnce } from "../../core/report.js";
+import { num, worldGet } from "./config.js";
 import { FEATURE, simpleState } from "./state.js";
 import { isRunning } from "../../host/lifecycle/feature.js";
 
-// Tokens standing in lifted shade are seen (Foundry's testInsideLight); only lights with Dim light on count.
+// Tokens standing in lifted shade are seen (Foundry's testInsideLight): in a light's bounce, or in its Shadow Tint, each
+// with a Dim light box of its own, and only from the brightness the world's "Dim light from" sets.
 // A point is lit where the seeing mesh (core/bounce/mesh.js SIMPLE_SEE_FRAG) shows it half seen or more.
 const SEEN_LIFT = 0.5 / SEE_GAIN;
+// Shade too dark to show never counts, however low the setting.
+const dimFrom = () => Math.max(SEEN_LIFT, num(worldGet("dimFrom"), 0));
+
 export function simpleLitAt(x, y) {
   const grid = simpleState.grid, ids = simpleState.ids;
   if (!grid || !ids || !simpleState.entries.length) return false;
@@ -13,6 +18,7 @@ export function simpleLitAt(x, y) {
   if (i < 0 || j < 0 || i >= grid.w || j >= grid.h) return false;
   const area = simpleState.areas?.[ids[j * grid.w + i] - 1];
   if (!area) return false;
+  const enough = dimFrom();
   let b = 0;
   for (const e of simpleState.entries) {
     if (!e.dim || e.area !== area) continue;
@@ -21,7 +27,7 @@ export function simpleLitAt(x, y) {
     if (f?.[2] > 0) { const t = Math.min(1, Math.max(0, (Math.hypot(x - f[0], y - f[1]) / f[2] - f[3]) / (1 - f[3]))); v *= 1 - t * t * (3 - 2 * t); }
     if (e.nearMap) v *= e.nearMap.at(x, y);
     b += v;
-    if (b >= SEEN_LIFT) return true;
+    if (b >= enough) return true;
   }
   return false;
 }

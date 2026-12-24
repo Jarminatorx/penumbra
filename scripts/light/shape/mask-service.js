@@ -7,6 +7,8 @@ const FALLBACK = Object.freeze({
   bulbOf: () => null,
   // Shadow Tint as a colour string; "" for none.
   shadowTintOf: () => "",
+  // Whether that tint counts as dim light for the rules.
+  tintIsDim: () => false,
   // `(x, y[, z]) → 0 to 1`, the share of the bulb the point sees; z is an elevation, default the light's floor. Null without a mask.
   // Its `patches`, flat polygons, are the floor it may light through roofs' holes, which its hard shape may leave out;
   // `reaches(x, y)` says whether a point lies in its radius or pool.

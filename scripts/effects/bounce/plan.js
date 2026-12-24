@@ -81,10 +81,10 @@ function planLight(e, plan) {
   return entries;
 }
 
-const tintEntry = (e, area, index, g) => ({ key: `tint|${e.key}|${index}`, light: `tint.${e.key}`, isTint: true, dim: false, areaId: index + 1, polys: area.polys, lift: e.tint.lift, tint: e.tint.tint, fade: [0, 0, 0, 0], cap: TINT_CAP, area, squares: area.area / (g * g) });
+const tintEntry = (e, area, index, g) => ({ key: `tint|${e.key}|${index}`, light: `tint.${e.key}`, isTint: true, dim: e.dim === true, areaId: index + 1, polys: area.polys, lift: e.tint.lift, tint: e.tint.tint, fade: [0, 0, 0, 0], cap: TINT_CAP, area, squares: area.area / (g * g) });
 
 // Shadow Tint: a flat colour where a light reaches (a directional light's landing areas; a lamp's radius, round walls).
-// Look only: its areas stay unlit for the rules.
+// Look only, unless the light's own Dim light box for its tint is on (rules.js).
 function tintLight(e, plan) {
   const { g, areas, areaIndex } = plan;
   if (e.lightType === "directional") {
@@ -143,7 +143,7 @@ function doorEntries(entries, doors, { areas, g, Clipper }, withTints) {
     .map(x => ({ ...x, light: `door.${x.door}`, dim: x.dimShare > 0, share: 0, squares: squares(x) }));
   if (!withTints) return glows;
   for (const x of doorGlows({ areas, doors, liftAt: liftFrom(entries, true), Clipper, g })) {
-    glows.push({ ...x, key: `tint|${x.key}`, light: `doortint.${x.door}`, isTint: true, cap: TINT_CAP, dim: false, share: 0, squares: squares(x) });
+    glows.push({ ...x, key: `tint|${x.key}`, light: `doortint.${x.door}`, isTint: true, cap: TINT_CAP, dim: x.dimShare > 0, share: 0, squares: squares(x) });
   }
   return glows;
 }

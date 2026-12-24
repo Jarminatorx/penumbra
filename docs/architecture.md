@@ -108,7 +108,7 @@ Each type registers one definition with `registerLightType` and fills one declar
 
 ### Services between effects
 
-The shadow mask is a real product that the light layer, Bounce, Volumetrics and the gobos consume. Soft Shadows provides it as a service with a declared interface in `light/shape/mask-service.js`: `isSoft`, `bulbOf`, `shadowTintOf`, `litTest` and `maskOf`. A consumer calls `maskService()` and receives either the provider or the declared fallback, which states the behaviour with Soft Shadows off.
+The shadow mask is a real product that the light layer, Bounce, Volumetrics and the gobos consume. Soft Shadows provides it as a service with a declared interface in `light/shape/mask-service.js`: `isSoft`, `bulbOf`, `shadowTintOf`, `tintIsDim`, `litTest` and `maskOf`. A consumer calls `maskService()` and receives either the provider or the declared fallback, which states the behaviour with Soft Shadows off.
 
 The service answers in two forms, both from the data the mask is drawn from:
 
