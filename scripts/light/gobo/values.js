@@ -20,6 +20,12 @@ export function coreRadius(source, doc, cfg) {
   return Math.max(0, bright / 2 + (cfg?.coreOffset || 0) * ppu);
 }
 
+// The share of a point light's radius outside its Bright circle, which its gobo darkens over.
+export function fadeShare(source, radius) {
+  const bright = Math.max(0, Number(source?.data?.bright) || 0);
+  return radius > 0 ? Math.max(0, 1 - bright / radius) : 0;
+}
+
 // Sharp out to the core, then blurred by the bulb towards the light's edge; the blur reads the mipmaps.
 function lampImage(cfg, mip, slide, source, spanPx, radiusPx, doc = null) {
   const bulb = maskService().bulbOf(source);
@@ -54,7 +60,7 @@ function without(source) {
 }
 
 // L is the light's square (x, y, r: what its vUvs spans); frame places one copy of the image (centre, axis, half extents).
-export function goboValues(doc, L, frame, { tile = false, source = null } = {}) {
+export function goboValues(doc, L, frame, { tile = false, source = null, fade = 0 } = {}) {
   const cfg = goboConfig(doc);
   if (!cfg) return without(source);
   // A drag step or a reloading image can lack the frame; the last values show, which avoids a one-frame flicker.
@@ -75,7 +81,7 @@ export function goboValues(doc, L, frame, { tile = false, source = null } = {}) 
   // Tile Off: a soft edge as wide as the image's blur, so a slide's edge is as soft as its picture.
   const band = tiled ? 0 : EDGE_BAND * Math.max(lamp.image?.frac ?? 0, blurFraction(cfg.blur));
   const out = { pnGoboOn: cfg.strength, pnGobo: texture, pnGoboTile: tiled ? 1 : 0, pnGoboHw: hwOf(lamp.image, cfg.fx.tile),
-    pnGoboFx: new Float32Array([band, cfg.gain]), pnGoboMode: 0, ...lampUniforms(parallel ? 0 : GOBO_NEAR_GAIN, lamp.bulb), ...motionAt(a, nowSeconds(a.id)) };
+    pnGoboFx: new Float32Array([band, cfg.gain]), pnGoboMode: 0, pnGoboFade: fade, ...lampUniforms(parallel ? 0 : GOBO_NEAR_GAIN, lamp.bulb), ...motionAt(a, nowSeconds(a.id)) };
   if (source) lastGood.set(source, out);
   return out;
 }
@@ -94,7 +100,7 @@ export function pointGoboValues(doc, source) {
   const L = { x: source?.data?.x ?? doc.x, y: source?.data?.y ?? doc.y, r };
   if (!cfg) return without(source);
   if (cfg.projection === "flat") {
-    return goboValues(doc, L, flatFrame(cfg, L), { tile: false, source });
+    return goboValues(doc, L, flatFrame(cfg, L), { tile: false, source, fade: fadeShare(source, r) });
   }
   const lamp = lampImage(cfg, false, false, source, r, r, doc);
   const prep = lamp.image;
@@ -104,7 +110,7 @@ export function pointGoboValues(doc, source) {
   const a = { cfg, L, polar: true, id: doc?.id ?? null, k: polar[1] };
   setMoving(source, a);
   const out = { pnGoboOn: cfg.strength, pnGobo: prep.texture, pnGoboTile: 1, pnGoboHw: hwOf(prep, cfg.fx.tile), pnGoboFx: new Float32Array([0, cfg.gain]),
-    pnGoboMode: 1, pnGoboPolar: polar,
+    pnGoboMode: 1, pnGoboPolar: polar, pnGoboFade: fadeShare(source, r),
     ...lampUniforms(GOBO_NEAR_GAIN, lamp.bulb), ...motionAt(a, nowSeconds(a.id)) };
   if (source) lastGood.set(source, out);
   return out;

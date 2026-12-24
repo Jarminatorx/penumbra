@@ -8,7 +8,7 @@ const { placedFrame, omniStretch, fittedHalves, slideFrame, slideToFloor, FLAT_S
 const { builtinPixels, preparePixels, blurFraction } = await import("../../scripts/core/gobo/image.js");
 const { goboConfig, scaleOf, tileFor } = await import("../../scripts/light/gobo/config.js");
 const { motionAt } = await import("../../scripts/light/gobo/motion.js");
-const { directionalGoboFrame, zoomFrame, coreRadius } = await import("../../scripts/light/gobo/values.js");
+const { directionalGoboFrame, zoomFrame, coreRadius, fadeShare } = await import("../../scripts/light/gobo/values.js");
 await import("../../scripts/light/gobo/shader.js");
 const { projMap } = await import("../../scripts/core/frame-map.js");
 await import("../../scripts/light/look/projection.js");
@@ -502,6 +502,7 @@ const polarRun = opts => page.evaluate(([fs, opts]) => {
   gl.uniform1f(U("pnGoboMode"), 1); gl.uniform2fv(U("pnGoboPolar"), [2, 1]); gl.uniform2fv(U("pnGoboMove"), [0, 0]);
   gl.uniform3fv(U("pnGoboMean"), [0.5, 0.0, 0.5]);
   gl.uniform1f(U("pnGoboNear"), opts.near ?? 0);
+  gl.uniform1f(U("pnGoboFade"), opts.fade ?? 0);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   const px = new Uint8Array(N * N * 4); gl.readPixels(0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, px);
   return { px: [...px] };
@@ -509,7 +510,7 @@ const polarRun = opts => page.evaluate(([fs, opts]) => {
 
 describe("the injected shader in WebGL", () => {
   let browser, fxm, WU, WF;
-  let tiled, single, dimmer, singleBright, brighter, white, banded, polar, polarLift, shadowA, shadowB, litSoft, cutAll, cutHalf, warped, clampTiled, clampMirror, flowed, es3, es3Log;
+  let tiled, single, dimmer, singleBright, brighter, white, banded, polar, polarLift, polarFade, shadowA, shadowB, litSoft, cutAll, cutHalf, warped, clampTiled, clampMirror, flowed, es3, es3Log;
   beforeAll(async () => {
     browser = await launchGL();
     page = await newPage(browser);
@@ -519,6 +520,7 @@ describe("the injected shader in WebGL", () => {
     banded = await run(0, [0.2, 1]);
     polar = await polarRun({});
     polarLift = await polarRun({ near: 0.4 });
+    polarFade = await polarRun({ fade: 0.5 });
     // With Soft Shadows (either patch first): in a shadow (darkness 0.8), what gets through came through the image too (0.50.30).
     const softFirst = injectGobo(injectMask(frag)), goboFirst = injectMask(injectGobo(frag));
     shadowA = await run(1, [0, 3], softFirst, { r: 255, enabled: 1.2 }); shadowB = await run(1, [0, 3], goboFirst, { r: 255, enabled: 1.2 });
@@ -618,6 +620,19 @@ describe("the injected shader in WebGL", () => {
     test("inside the copy: the image", () => {
       expect(isRed(at(tiled, -12, -12)), "red").toBe(true);
       expect(isBlue(at(tiled, 12, -12)), "blue").toBe(true);
+    });
+    test("a point light's image darkens from the Bright radius to black at the Dim one", () => {
+      const lum = (res, x) => Math.max(...at(res, x, 3));
+      expect(polarFade.error, "GLSL error").toBeFalsy();
+      expect(lum(polarFade, 48), "at Bright").toBeGreaterThan(250);
+      expect(lum(polarFade, 74) / 255, "half way").toBeCloseTo(0.75, 1);
+      expect(lum(polarFade, 98), "at Dim").toBeLessThan(25);
+      expect(lum(polar, 98), "no fade").toBeGreaterThan(250);
+    });
+    test("the fade covers what lies outside the Bright circle", () => {
+      expect(fadeShare({ data: { bright: 200 } }, 800)).toBe(0.75);
+      expect(fadeShare({ data: { bright: 800 } }, 800)).toBe(0);
+      expect(fadeShare({ data: {} }, 800)).toBe(1);
     });
     test("tiled: it repeats every 50 px", () => {
       expect(isRed(at(tiled, -62, -12)), "left").toBe(true);
