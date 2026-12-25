@@ -1,4 +1,4 @@
-import * as fx from "../../../node_modules/panel-kit/fx.js";
+import * as fx from "../../../node_modules/panel-kit/lib/motion.js";
 import { EDGE_BAND, coreScale } from "../../core/gobo/frame.js";
 import { blurFraction, keepRecent, preparePixels } from "../../core/gobo/image.js";
 import { motionAt } from "../../light/gobo/motion.js";

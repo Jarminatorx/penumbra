@@ -1,4 +1,4 @@
-import { FX_WARP_GLSL, fxUniformsGlsl } from "../../../node_modules/panel-kit/fx.js";
+import { FX_WARP_GLSL, fxUniformsGlsl } from "../../../node_modules/panel-kit/lib/motion.js";
 import { registerPatch } from "../../host/render/shader-patch.js";
 
 // Shared by the lights' shaders and Volumetrics; off by default.

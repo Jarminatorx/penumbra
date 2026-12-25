@@ -1,4 +1,4 @@
-import * as fx from "../../../node_modules/panel-kit/fx.js";
+import * as fx from "../../../node_modules/panel-kit/lib/motion.js";
 import { slideToFloor } from "../../core/gobo/frame.js";
 import { goboPixels } from "../../light/gobo/textures.js";
 import { pxPerUnit, gridSize } from "../../host/scene/canvas.js";

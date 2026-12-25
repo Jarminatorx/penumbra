@@ -453,6 +453,7 @@
   "PENUMBRA.Macros.Missing": "Macro not found (deleted?)",
   "PENUMBRA.Macros.NotMacro": "Only macros can be dropped here.",
   "PENUMBRA.Macros.Failed": "The macro {name} failed. See the console (F12).",
+  "PENUMBRA.Panel.DefaultChoice": "Default ({value})",
   "PENUMBRA.FieldMenu.Hint": "(Right-click for options.)",
   "PENUMBRA.SettingsMenu.ResetDefault": "Reset to default ({value})",
   "PENUMBRA.SettingsMenu.SectionDefault": "Reset section to defaults",

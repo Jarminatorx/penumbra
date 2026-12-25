@@ -2,7 +2,7 @@ import { dragCopies, typeInForce } from "../../host/scene/lights.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { describeLight } from "../../light/descriptor.js";
 import { flagData, ownFlags, readFlag } from "../../host/scene/flags.js";
-import * as fx from "../../../node_modules/panel-kit/fx.js";
+import * as fx from "../../../node_modules/panel-kit/lib/motion.js";
 import { omniStretch, placedFrame } from "../../core/gobo/frame.js";
 import { goboConfig, tileFor } from "../../light/gobo/config.js";
 import { directionalGoboFrame, flatFrame, zoomFrame } from "../../light/gobo/values.js";
@@ -16,11 +16,10 @@ const FX_FIELD_DEFAULTS = Object.fromEntries(Object.entries(fx.FX_DEFAULTS).filt
 export const GOBO_FIELD_DEFAULTS = { ...GOBO_DEFAULTS, ...FX_FIELD_DEFAULTS };
 
 function blankValue(doc, saved, k) {
-  if (k === "tile") return tileFor(saved, typeInForce(doc));
-  return k in saved ? saved[k] : GOBO_FIELD_DEFAULTS[k] ?? null;
+  return k === "tile" ? tileFor({ ...saved, tile: null }, typeInForce(doc)) : GOBO_FIELD_DEFAULTS[k] ?? null;
 }
 
-// The gobo as the sheet's fields have it: a blank field takes the saved value, else the default.
+// The gobo as the sheet's fields have it: a blank field takes the default.
 function sheetGobo(ctl) {
   const saved = readFlag(ctl.doc, FLAGS.gobo) ?? {};
   const g = { ...saved };

@@ -1,4 +1,5 @@
 import { FLAGS } from "../../core/flag-schema.js";
+import { kit } from "../panel.js";
 import { flagField, readFlag } from "../../host/scene/flags.js";
 import { typeInForce } from "../../host/scene/lights.js";
 import { bounceFlags, given, typeBounces, sceneLook, worldGet } from "../../effects/bounce/index.js";
@@ -15,20 +16,16 @@ export function buildSheetSection(doc, ui) {
   const lightType = typeInForce(doc);
   const byDefault = typeBounces(lightType) ? L("ModeDefaultOn") : L("ModeDefaultOff");
   const ownVal = k => (given(own[k]) ? own[k] : "");
-  const fieldset = document.createElement("fieldset");
-  fieldset.className = "pn-section pn-bounce";
-  fieldset.dataset.pnKey = "pn:bounce";
-  fieldset.innerHTML = `<legend><i class="fa-solid fa-sun pn-icon"></i>${L("Section")}</legend>
-    <div class="pn-grid">
-      ${ui.row(L("On"), L("OnHint"), ui.select(name("mode"), f.mode, [["default", byDefault], ["on", L("ModeOn")], ["off", L("ModeOff")]]))}
-      ${ui.row(L("Dim"), L("DimHint"), `<input type="checkbox" name="${name("dim")}" ${f.dim ? "checked" : ""}>`, { cls: "pn-bounce-dim" })}
-      ${ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), ownVal("strength"), 0, 1, 0.01, "", { placeholder: look.strength }), { cls: "pn-bounce-look" })}
-      ${ui.row(L("Spread"), L("SpreadHint"), ui.range(name("spread"), ownVal("spread"), 0, 1, 0.01, "", { placeholder: look.spread ?? DEFAULT_SPREAD }), { cls: "pn-bounce-look" })}
-    </div>`;
+  const fieldset = ui.section("pn:bounce", L("Section"), ui.grid([
+    ui.row(L("On"), L("OnHint"), ui.select(name("mode"), f.mode, [["default", byDefault], ["on", L("ModeOn")], ["off", L("ModeOff")]])),
+    ui.row(L("Dim"), L("DimHint"), ui.checkbox(name("dim"), f.dim), { cls: "pn-bounce-dim" }),
+    ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), ownVal("strength"), { min: 0, max: 1, step: 0.01, placeholder: look.strength }), { cls: "pn-bounce-look" }),
+    ui.row(L("Spread"), L("SpreadHint"), ui.range(name("spread"), ownVal("spread"), { min: 0, max: 1, step: 0.01, placeholder: look.spread ?? DEFAULT_SPREAD }), { cls: "pn-bounce-look" })
+  ].join("")), { icon: "fa-solid fa-sun", cls: "pn-bounce" });
   const mode = fieldset.querySelector(`[name="${name("mode")}"]`);
   const sync = () => {
     const on = mode.value === "on" || (mode.value === "default" && typeBounces(lightType));
-    for (const r of fieldset.querySelectorAll(".pn-bounce-dim, .pn-bounce-look")) r.classList.toggle("pn-na", !on);
+    for (const r of fieldset.querySelectorAll(".pn-bounce-dim, .pn-bounce-look")) kit.dim(r, "mode", !on);
   };
   mode.addEventListener("change", sync);
   sync();
@@ -49,7 +46,7 @@ export function buildSceneSection(scene, ui) {
     const w = world(key) ? L("ModeOn") : L("ModeOff");
     return ui.row(label, hint, ui.select(name(key), v, [["", `${L("SceneWorld")} (${w})`], ["on", L("ModeOn")], ["off", L("ModeOff")]]));
   };
-  const look = (key, label, hint) => ui.row(label, hint, ui.range(name(key), given(sc[key]) ? sc[key] : "", 0, 1, 0.01, "", { placeholder: world(key) }));
+  const look = (key, label, hint) => ui.row(label, hint, ui.range(name(key), given(sc[key]) ? sc[key] : "", { min: 0, max: 1, step: 0.01, placeholder: world(key) }));
   const box = document.createElement("div");
   box.className = "pn-grid pn-scene-bounce";
   box.innerHTML = `

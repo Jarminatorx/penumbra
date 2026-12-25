@@ -1,5 +1,5 @@
 import { errorOnce } from "../../core/report.js";
-import { beamSamples, intersectRect, roundUp, sceneAlpha } from "../../core/volume-geometry.js";
+import { beamSamples, roundUp, sceneAlpha } from "../../core/volume-geometry.js";
 import { viewTransform } from "../../host/scene/canvas.js";
 import { sizedTarget } from "../../host/render/gpu.js";
 import { sourceRadius } from "../../host/scene/lights.js";
@@ -13,6 +13,7 @@ import { isSheetOpen } from "./sheets.js";
 import { sightUniforms } from "./sight.js";
 import { checkLights, noteFailure, rebuildForQuality, syncIfDue } from "./sync.js";
 import { NO_CUT, tokenCut } from "./tokens.js";
+import { intersectRect } from "../../../node_modules/panel-kit/lib/rect.js";
 
 const NO_SHADE = { uShadeOn: 0 };
 

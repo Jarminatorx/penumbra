@@ -528,7 +528,7 @@ describe("the injected shader in WebGL", () => {
     // 0.50.13: the background layer at Brightness 0 (pnGoboCut 1): no image at all; halfway (0.5): half of it.
     cutAll = await run(1, [0, 1], out, null, 1); cutHalf = await run(1, [0, 1], out, null, 0.5);
     // 0.50.25: the warp in the gobo shader against kit fx.js's CPU twin (Swirl 120°, Ripple 0.8, travelling).
-    fxm = await import("../../node_modules/panel-kit/fx.js");
+    fxm = await import("../../node_modules/panel-kit/lib/motion.js");
     WU = fxm.fxUniforms({ swirl: 120, swirlRadius: 1, ripple: 0.8, rippleSize: 0.25, rippleAngle: 30 }, 0.7, { w: 0.5, h: 0.5 });
     warped = await run(1, [0, 1], out, null, 0, WU);
     // 0.50.26: the shader tiles the image itself (Repeat and Mirror on the canvas), and Swirl speed reads it twice.

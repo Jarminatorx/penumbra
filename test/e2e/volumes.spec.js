@@ -186,7 +186,7 @@ test("the Volumetrics tab draws each edit at once, Preview off shows the light a
     const lamp = e2e.doc('plain'), tab = () => lamp.sheet.element.querySelector('section.pv-tab'), named = (key) => tab().querySelector(`[name="flags.penumbra.volumes.${key}"]`);
     const out = {
       missing: ['brightness', 'falloff', 'distance', 'sourceBlur', 'sourceGlow', ...['rays', 'motes', 'mist'].flatMap((el) => ['brightness', 'density', 'scale', 'drift', 'tint'].map((k) => `${el}.${k}`))].filter((key) => !named(key)),
-      falloffs: named('falloff').options.length, slider: named('brightness').tagName, fanDimmed: named('fan').closest('.form-group').classList.contains('pv-na')
+      falloffs: named('falloff').options.length, slider: !!named('brightness').closest('.pn-slide')?.querySelector('input[type="range"]'), fanDimmed: named('fan').closest('.pn-row').classList.contains('pn-na')
     };
     const colour = lamp.sheet.element.querySelector('[name="config.color"]');
     colour.value = '#00ff00';
@@ -203,7 +203,7 @@ test("the Volumetrics tab draws each edit at once, Preview off shows the light a
   });
 
   await sheet.locator('nav [data-tab="volumes"]').click();
-  const track = await sheet.locator(`[name="${F('brightness')}"] input[type="range"]`).boundingBox();
+  const track = await sheet.locator(`.pn-slide:has([name="${F('brightness')}"]) input[type="range"]`).boundingBox();
   await gmPage.evaluate(() => { e2e.saves.length = 0; });
   await gmPage.mouse.move(track.x + track.width * 0.5, track.y + track.height / 2);
   await gmPage.mouse.down();
@@ -233,7 +233,7 @@ test("the Volumetrics tab draws each edit at once, Preview off shows the light a
 
   expect(first).toMatchObject({ title: 'Volumetrics', active: true, rawKeys: [], enabled: false, defaults: true, locked: true, drawn: false });
   expect(live).toMatchObject({ drawn: true, sheetOpen: true, falloff: 'linear', distance: 1000, unlocked: true });
-  expect(form).toEqual({ missing: [], falloffs: 6, slider: 'RANGE-PICKER', fanDimmed: true, colour: [0, 255, 0], rerender: { tabs: 1, sections: 1, active: true, rays: 2 }, hidden: true });
+  expect(form).toEqual({ missing: [], falloffs: 6, slider: true, fanDimmed: true, colour: [0, 255, 0], rerender: { tabs: 1, sections: 1, active: true, rays: 2 }, hidden: true });
   expect(dragged.drawn, 'a slider still held draws on this client').toBeLessThan(1);
   expect(dragged.saves, 'and saves on release').toBe(0);
   expect(live.saves.length, 'each field saves as it changes, so every client sees it').toBeGreaterThan(0);
