@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.7.0
 - **Lights slope gently from Bright to Dim.** Foundry drops from the Bright level to the Dim one, then holds it until the light fades out, and the start of that level part looked like a dark ring round Bright. A share of the drop is now spread out to the fade. The Bright radius still shows, the light reaches as far as before, and nothing changes in what tokens see.
 - **A roof's shadow follows while you edit the roof.** Dragging a Define Surface region, or changing it in its sheet with Preview on, moves the shadow and the Bounce under it before anything is saved. Closing the sheet without saving puts them back.
 - **Two more guided checks:** a roof edited in its sheet (Roofs), and a token in the dark behind an opening door (Lights and shadows).
