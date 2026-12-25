@@ -2,7 +2,7 @@ import { test, expect } from 'foundry-test';
 
 const SCENE = '__e2e_penumbra_bounce';
 const OTHER = '__e2e_penumbra_bounce_empty';
-const WORLD = ['bounce.enabled', 'bounce.point', 'bounce.tokens', 'bounce.strength', 'bounce.spread', 'general.lightBlend'];
+const WORLD = ['bounce.enabled', 'bounce.point', 'bounce.tokens', 'bounce.strength', 'bounce.spread', 'general.lightBlend', 'general.brightnessAt'];
 
 // Room A (x 200–900) and room B (x 900–1600) share a wall with a door at y 600–800. The lamp stands in room A;
 // Ann stands in room B's far corner, out of the lamp's direct light even with the door open.
@@ -10,6 +10,8 @@ async function openScene(gmPage) {
   await gmPage.waitForFunction(() => !canvas.loading && (canvas.ready || !game.scenes.viewed));
   await gmPage.evaluate(async ([name, keys]) => {
     globalThis.e2eWorld = Object.fromEntries(keys.map((k) => [k, game.settings.get('penumbra', k)]));
+    // The lifts and the doubling below are measured with a light at Brightness 0.5 shown in full.
+    await game.settings.set('penumbra', 'general.brightnessAt', 1);
     const wall = (c, extra = {}) => ({ c, ...extra });
     const scene = await Scene.create({
       name, width: 2000, height: 1500, padding: 0, grid: { size: 100 }, tokenVision: true,
@@ -81,13 +83,21 @@ test("a lamp lifts the shade of its room, drawn last in Foundry's light layer an
     await e2e.lamp.update({ 'flags.penumbra.bounce.mode': 'off' });
     await e2e.plan();
     const off = e2e.read();
-    await e2e.lamp.update({ 'flags.penumbra.bounce.mode': 'on' });
+    // The lift takes 100 ms, which one slow frame can cover: the clock moves 16 ms a frame here.
+    const now = performance.now;
     const samples = [];
-    for (let i = 0; i < 240; i++) {
-      await e2e.frames(1);
-      const s = [...e2e.st.shown.values()].find((x) => x.entry.light === key);
-      if (s) { samples.push(s.cur); if (s.cur === s.target) break; }
-    }
+    let clock = now.call(performance);
+    try {
+      performance.now = () => clock;
+      await e2e.lamp.update({ 'flags.penumbra.bounce.mode': 'on' });
+      e2e.api.bounce.refresh();
+      for (let i = 0; i < 240; i++) {
+        const s = [...e2e.st.shown.values()].find((x) => x.entry.light === key);
+        if (s) { samples.push(s.cur); if (s.cur === s.target) break; }
+        clock += 16;
+        await e2e.frames(1);
+      }
+    } finally { performance.now = now; }
     canvas.effects.illumination.lights.removeChildren();
     await e2e.frames(2);
     return { planned, key, report: report.simple, off, samples, target: e2e.liftOf(key), backIn: e2e.read().last, blend: e2e.st.mesh.blendMode === PIXI.BLEND_MODES.MAX_COLOR };

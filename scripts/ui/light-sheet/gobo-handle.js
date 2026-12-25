@@ -1,4 +1,4 @@
-import { kit } from "../panel.js";
+import { scaleStep, snapGrid, turn } from "../../../node_modules/panel-kit/lib/snap.js";
 import { FLAT_SQUARES } from "../../core/gobo/frame.js";
 import { goboGeometry } from "./gobo-geometry.js";
 
@@ -30,7 +30,7 @@ function snapText(sx, sy) {
 // Offset is in shares of the scaled image, so a quarter step is 0.25 at any Scale.
 function snapped(e, x, y) {
   const S = e.state, near = e.near.scene;
-  const sx = kit.preview.snapGrid(x, SNAP_STEP, near / (2 * S.a)), sy = kit.preview.snapGrid(y, SNAP_STEP, near / (2 * S.b));
+  const sx = snapGrid(x, SNAP_STEP, near / (2 * S.a)), sy = snapGrid(y, SNAP_STEP, near / (2 * S.b));
   return { x: sx === null ? x : sx, y: sy === null ? y : sy, text: snapText(sx, sy) };
 }
 
@@ -49,7 +49,7 @@ const SNAPS_ONTO_ONE = ["spot", "flat"];
 
 function stepScale(v, e, form) {
   const [lo, hi] = SCALE_RANGE[form];
-  const stepped = kit.preview.scaleStep(Math.abs(v), e.factor, e.snap && SNAPS_ONTO_ONE.includes(form));
+  const stepped = scaleStep(Math.abs(v), e.factor, e.snap && SNAPS_ONTO_ONE.includes(form));
   return Math.sign(v || 1) * Math.min(hi, Math.max(lo, stepped));
 }
 
@@ -73,7 +73,7 @@ export const handle = {
     const y = geo.cfg.scaleY === geo.cfg.scaleX ? x : stepScale(geo.cfg.scaleY, e, geo.form);
     ctl.set({ scaleX: round4(x), scaleY: round4(y) });
   },
-  turn(ctl, e) { ctl.set({ rotation: kit.preview.turn(ctl.num("rotation", 0), e.by, e.snap) }); },
+  turn(ctl, e) { ctl.set({ rotation: turn(ctl.num("rotation", 0), e.by, e.snap) }); },
   nudge(ctl, e) {
     const step = e.shift ? 1 : 0.05;
     ctl.set({ offsetX: round4(clampOff(ctl.num("offsetX", 0) + (e.x || 0) * step)), offsetY: round4(clampOff(ctl.num("offsetY", 0) + (e.y || 0) * step)) });

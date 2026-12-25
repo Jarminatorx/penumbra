@@ -5,10 +5,12 @@ import { feature as general } from "./host/settings/general.js";
 import { feature as lightSettings } from "./ui/canvas/keys.js";
 import { feature as edgeClock } from "./host/walls/edge-clock.js";
 import { feature as interaction } from "./host/frame/interaction.js";
+import { feature as lightReading } from "./light/reading.js";
 import { feature as shapeFinish } from "./light/shape/finish.js";
 import { feature as darkTargets } from "./light/look/dark-targets.js";
 import { feature as lightBlend } from "./light/look/blend.js";
 import { feature as softShadows } from "./effects/soft-shadows/index.js";
+import { feature as shade } from "./light/look/shade.js";
 import { feature as exposure } from "./effects/exposure.js";
 import { feature as spot } from "./light/types/spot/index.js";
 import { feature as directional } from "./light/types/directional/index.js";
@@ -36,10 +38,12 @@ start([
   lightSettings,
   edgeClock,
   interaction,
+  lightReading,
   shapeFinish,
   darkTargets,
   lightBlend,
   softShadows,
+  shade,
   exposure,
   spot,
   directional,

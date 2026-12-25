@@ -33,29 +33,3 @@ export function provideMaskService(service) {
 }
 
 export const maskService = () => provider ?? FALLBACK;
-
-const shadeSources = new Map();
-
-// For a module outside Penumbra that shades a light with its own texture (Wall Murals); no effect reads these yet.
-// shadeOf(source) answers null or `{ texture, rect, format }`, rect `[x, y, w, h]` in scene px.
-export function provideShade(id, shadeOf) {
-  const refusal = shadeRefusal(id, shadeOf);
-  if (refusal) throw new Error(`${MODULE_ID} | mask service: ${refusal}`);
-  shadeSources.set(id, shadeOf);
-  return () => { if (shadeSources.get(id) === shadeOf) shadeSources.delete(id); };
-}
-
-function shadeRefusal(id, shadeOf) {
-  if (typeof id !== "string" || !id) return "a shade source needs an id";
-  if (typeof shadeOf !== "function") return `the shade source "${id}" gave no function`;
-  return shadeSources.has(id) ? `the shade source "${id}" is already registered` : null;
-}
-
-export function shadesOf(source) {
-  const shades = [];
-  for (const [id, shadeOf] of shadeSources) {
-    const shade = shadeOf(source);
-    if (shade) shades.push({ id, ...shade });
-  }
-  return shades;
-}

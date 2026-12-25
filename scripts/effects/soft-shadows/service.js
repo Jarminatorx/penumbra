@@ -13,11 +13,11 @@ export const MASK_SERVICE = {
     try { return shouldSoften(source); }
     catch (err) { errorOnce("soft.isSoft", "Soft Shadows couldn't say whether a light is softened; Directional counts its door panels itself", err); return false; }
   },
-  // For gobos: the bulb as set, without Breathe: { px } is a radius, { deg } an angular radius. Null for hard shadows.
-  bulbOf(source) {
+  // { px } is a radius, { deg } an angular radius. Null for hard shadows. Gobos take the bulb as set; still: false adds Breathe, as the mask draws it.
+  bulbOf(source, { still = true } = {}) {
     try {
       if (!source?.data || !shouldSoften(source)) return null;
-      const cfg = lightConfig(source, { still: true });
+      const cfg = lightConfig(source, { still });
       if (angularSize(source)) return { deg: cfg.size };
       // h is the bulb's height above its floor in px, for a gobo's softening with distance.
       const hz = lightHeights(source);

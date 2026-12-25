@@ -4,6 +4,9 @@
 - **Lights slope gently from Bright to Dim.** Foundry drops from the Bright level to the Dim one, then holds it until the light fades out, and the start of that level part looked like a dark ring round Bright. A share of the drop is now spread out to the fade. The Bright radius still shows, the light reaches as far as before, and nothing changes in what tokens see.
 - **A roof's shadow follows while you edit the roof.** Dragging a Define Surface region, or changing it in its sheet with Preview on, moves the shadow and the Bounce under it before anything is saved. Closing the sheet without saving puts them back.
 - **Two more guided checks:** a roof edited in its sheet (Roofs), and a token in the dark behind an opening door (Lights and shadows).
+- **Penumbra can draw another module's shade in its lights.** The next Wall Murals hands over its texture through `api.provideShade`, in place of patching the light shaders beside Penumbra. The order the two modules load in could drop a mural's shadow.
+- For other modules: `api.readLight(source)` gives a light's type, place, height, floor, direction and bulb as its shadows use them. `api.qualityLevel()` gives the Quality level from 1 to 5, and the `penumbraQuality` hook carries it on each change.
+- **An animated light keeps moving when a patch reaches its shader after it is drawn.** Its animation froze until the light was rebuilt.
 
 ## 2.6.0
 - **A point light's gobo fades from the Bright radius out to the Dim one.** Its strong colours hid the step from Bright to Dim and stopped short at the edge. The image now darkens slowly at first and is black where the light ends.

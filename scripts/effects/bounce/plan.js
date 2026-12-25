@@ -9,11 +9,12 @@ import { typeInForce, sourceRadius } from "../../host/scene/lights.js";
 import { describeLight } from "../../light/descriptor.js";
 import { goboTint } from "../../light/gobo/textures.js";
 import { areaWalls, lightWalls, polySig, segInBox } from "./areas.js";
-import { bounceFlags, num, sceneLook, spreadOf } from "./config.js";
+import { bounceFlags, sceneLook, spreadOf } from "./config.js";
 import { setTargets } from "./draw.js";
 import { brightnessGain, colorOf, directionalLit, emitters, lampLitCells, landingCells, levelBottom, poolMask, tintEmitters } from "./emitters.js";
 import { log, simpleState } from "./state.js";
 import { gridSize } from "../../host/scene/canvas.js";
+import { numberOr as num } from "../../../node_modules/panel-kit/lib/numbers.js";
 
 // The areas, grid and area ids, worked out again only when the walls or the scene change.
 function sceneAreas(aw, rect, g, Clipper) {

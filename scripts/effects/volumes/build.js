@@ -1,4 +1,4 @@
-import { FALLOFF, LIGHT_TYPE, beamNorm, beamWalls, falloffDistance, fanApex, intersectRect, motesWide, tintRGB, volumeFrame } from "../../core/volume-geometry.js";
+import { FALLOFF, LIGHT_TYPE, beamNorm, beamWalls, falloffDistance, fanApex, motesWide, tintRGB, volumeFrame } from "../../core/volume-geometry.js";
 import { errorOnce } from "../../core/report.js";
 import { filterLevel, luminosityOf } from "../../host/render/brightness.js";
 import { gridSize, pxPerUnit } from "../../host/scene/canvas.js";
@@ -11,6 +11,7 @@ import { setUniforms } from "./entries.js";
 import { idOf } from "./lights.js";
 import { MAX_WALLS } from "./shader.js";
 import { log } from "./setup.js";
+import { intersectRect } from "../../../node_modules/panel-kit/lib/rect.js";
 
 const rebuilds = new Map();
 // How often a light's air was rebuilt, for watch().

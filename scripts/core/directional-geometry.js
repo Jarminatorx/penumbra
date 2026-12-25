@@ -1,3 +1,6 @@
+// The widest angular radius a directional light's shadows soften by, in degrees.
+export const MAX_BULB_DEG = 20;
+
 // The lit area of a light at infinity, as a flat polygon wound positive. u runs along the light, v across it; angle 0
 // is east, 90 south. `sliver` keeps a line shadowed at the scene edge lit, so the polygon stays one piece.
 export function parallelLitPolygon(rect, angleDeg, segments, { sliver = 0.5 } = {}) {

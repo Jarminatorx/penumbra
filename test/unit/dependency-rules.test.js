@@ -18,7 +18,7 @@ describe('the rule checker', () => {
   test('accepts imports that run downward', () => {
     expect(breaches({
       'penumbra.js': 'import "./ui/sheet.js"; import "./effects/bounce/index.js";',
-      'ui/sheet.js': 'import { kit } from "./panel.js"; import "../effects/bounce/index.js"; import "../../node_modules/panel-kit/fx.js";',
+      'ui/sheet.js': 'import { kit } from "./panel.js"; import "../effects/bounce/index.js"; import "../../node_modules/panel-kit/lib/motion.js";',
       'effects/bounce/index.js': 'import "./draw.js"; import "../../light/types/spot/index.js"; export * from "../../core/maths.js";',
       'effects/bounce/draw.js': 'const load = () => import("../../host/lifecycle/wrap.js");',
       'light/types/spot/index.js': 'import "../base.js"; import "../scaffold.js"; import "../../../host/lifecycle/wrap.js";',
@@ -84,11 +84,12 @@ describe('the rule checker', () => {
   });
 
   test('rule 6: the panel kit outside ui/', () => {
-    expect(breaches({ 'light/gobo.js': 'import { createKit } from "../../node_modules/panel-kit/kit.js";' }).panelKit).toEqual(['light/gobo.js -> panel-kit/kit.js']);
+    expect(breaches({ 'light/gobo.js': 'import { createKit } from "../../node_modules/panel-kit/components/index.js";' }).panelKit).toEqual(['light/gobo.js -> panel-kit/components/index.js']);
   });
 
   test('rule 6: fx.js, the kit\'s image maths, is free to every layer', () => {
-    expect(breaches({ 'light/gobo.js': 'import * as fx from "../../node_modules/panel-kit/fx.js";' }).panelKit).toEqual([]);
+    expect(breaches({ 'light/gobo.js': 'import * as fx from "../../node_modules/panel-kit/lib/motion.js";' }).panelKit).toEqual([]);
+    expect(breaches({ 'host/gpu.js': 'import "../../node_modules/panel-kit/foundry/render.js";', 'light/gobo.js': 'import "../../node_modules/panel-kit/foundry/render.js";' }).panelKit).toEqual(['light/gobo.js -> panel-kit/foundry/render.js']);
   });
 
   test("rule 7: Wall Profile's id in any file but host/walls/heights.js, counted per file", () => {

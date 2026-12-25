@@ -6,6 +6,7 @@ import { describeLight } from "../../light/descriptor.js";
 import { scalesFor } from "../../light/animate/motion.js";
 import { S } from "./state.js";
 import { previewedSetting } from "../../host/settings/values.js";
+import { numberOr as num } from "../../../node_modules/panel-kit/lib/numbers.js";
 
 // A setting's value by short key, the settings window's unsaved one first.
 export const setting = key => previewedSetting(S(key));
@@ -67,7 +68,6 @@ export function lightConfig(source, { still = false } = {}) {
   const f = (doc && (sheetPreview.get(doc.uuid) ?? storedFlags(doc))) ?? {};
   const angular = angularSize(source);
   const mode = ["on", "off"].includes(f.mode) ? f.mode : "default";
-  const num = (v, dflt) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? dflt : Number(v));
   const cfg = {
     mode,
     on: mode !== "off",

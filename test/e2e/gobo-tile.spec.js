@@ -23,11 +23,11 @@ async function openScene(gmPage, gobo) {
       lights, config, menu, field,
       onCanvas: (kind) => config.goboConfig(lights[kind]).tile,
       shader: (kind) => lights[kind].object.lightSource.layers.illumination.shader.uniforms.pnGoboTile,
-      // The sheet's Tile field and what its Reset to default would write.
+      // The sheet's Tile field, the default a blank there stands for, and what its Reset to default would write.
       onSheet: async (kind) => {
         const doc = lights[kind];
         await doc.sheet.render({ force: true });
-        const out = { shown: field(doc).value, reset: menu.defaultFor(doc, 'flags.penumbra.gobo.tile', field(doc)).value };
+        const out = { shown: field(doc).value, standsFor: field(doc).dataset.pnDefault, reset: menu.defaultFor(doc, 'flags.penumbra.gobo.tile', field(doc)).value };
         await doc.sheet.close();
         return out;
       }
@@ -57,8 +57,8 @@ test('a gobo with no Tile saved tiles by its light: Off on a spotlight, Repeat o
   await openScene(gmPage, { image: 'grid' });
   const seen = await readAll(gmPage);
 
-  expect(seen.spot).toEqual({ canvas: 'off', tiles: false, shown: 'off', reset: 'off' });
-  for (const kind of ['flat', 'omni', 'directional']) expect(seen[kind], kind).toEqual({ canvas: 'repeat', tiles: true, shown: 'repeat', reset: 'repeat' });
+  expect(seen.spot).toEqual({ canvas: 'off', tiles: false, shown: '', standsFor: 'off', reset: null });
+  for (const kind of ['flat', 'omni', 'directional']) expect(seen[kind], kind).toEqual({ canvas: 'repeat', tiles: true, shown: '', standsFor: 'repeat', reset: null });
 });
 
 test("Reset to default on the Tile field gives the light's own default, and the light takes it", async ({ gmPage }) => {
@@ -78,8 +78,8 @@ test("Reset to default on the Tile field gives the light's own default, and the 
   };
   const spot = await resetOn('spot'), flat = await resetOn('flat');
 
-  expect(spot).toEqual({ shown: 'off', canvas: 'off', saved: 'off' });
-  expect(flat).toEqual({ shown: 'repeat', canvas: 'repeat', saved: 'repeat' });
+  expect(spot).toEqual({ shown: '', canvas: 'off', saved: null });
+  expect(flat).toEqual({ shown: '', canvas: 'repeat', saved: null });
 });
 
 test('a gobo saved with the old false reads as one with no Tile, and an old true repeats', async ({ gmPage }) => {
@@ -92,8 +92,8 @@ test('a gobo saved with the old false reads as one with no Tile, and an old true
   await gmPage.waitForTimeout(400);
   const saidOff = await gmPage.evaluate((kinds) => Object.fromEntries(kinds.map((kind) => [kind, e2e.onCanvas(kind)])), KINDS);
 
-  expect(wasFalse.spot).toEqual({ canvas: 'off', tiles: false, shown: 'off', reset: 'off' });
-  for (const kind of ['flat', 'omni', 'directional']) expect(wasFalse[kind], kind).toEqual({ canvas: 'repeat', tiles: true, shown: 'repeat', reset: 'repeat' });
+  expect(wasFalse.spot).toEqual({ canvas: 'off', tiles: false, shown: '', standsFor: 'off', reset: null });
+  for (const kind of ['flat', 'omni', 'directional']) expect(wasFalse[kind], kind).toEqual({ canvas: 'repeat', tiles: true, shown: '', standsFor: 'repeat', reset: null });
   expect(wasTrue).toEqual({ spot: 'repeat', flat: 'repeat', omni: 'repeat', directional: 'repeat' });
   expect(saidOff, 'Off is a choice on a spotlight and a Flat lamp; the others have no edge to stop at').toEqual({ spot: 'off', flat: 'off', omni: 'repeat', directional: 'repeat' });
 });
@@ -122,7 +122,7 @@ test('Tile lists Off only where an image can end: on a spotlight and a Flat lamp
   await gmPage.locator(`[id="${id}"] [name="flags.penumbra.gobo.projection"]`).selectOption('flat');
   const asFlat = await options();
 
-  expect(listed).toEqual({ spot: ['off', 'repeat', 'mirror'], flat: ['off', 'repeat', 'mirror'], omni: ['repeat', 'mirror'], directional: ['repeat', 'mirror'] });
-  expect(asOmni).toEqual({ options: ['repeat', 'mirror'], shown: 'repeat' });
-  expect(asFlat).toEqual(['off', 'repeat', 'mirror']);
+  expect(listed).toEqual({ spot: ['', 'off', 'repeat', 'mirror'], flat: ['', 'off', 'repeat', 'mirror'], omni: ['', 'repeat', 'mirror'], directional: ['', 'repeat', 'mirror'] });
+  expect(asOmni).toEqual({ options: ['', 'repeat', 'mirror'], shown: 'repeat' });
+  expect(asFlat).toEqual(['', 'off', 'repeat', 'mirror']);
 });

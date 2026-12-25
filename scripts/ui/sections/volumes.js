@@ -13,18 +13,20 @@ const L = key => game.i18n.localize(`PENUMBRA.Volumes.${key}`);
 const field = key => flagField(FLAGS.volumes, key);
 const TAB_ID = "volumes";
 
-const { row, slider } = kit.form;
-const colorField = (name, value) => kit.form.color(name, value, L("TintNone"));
+const { ui: rows } = kit;
 
 function elementRows(key, v, lightType) {
-  const e = v[key];
-  const f = k => field(`${key}.${k}`);
-  const r = k => row(L(`Rows.${key}.${k}`), L(`RowHints.${key}.${k}`), slider(f(k), e[k], ...LIMITS[key][k], STEPS[`${key}.${k}`] ?? 0.05));
-  const tint = row(L(`Rows.${key}.tint`), L("TintHint"), colorField(f("tint"), e.tint));
-  const fan = key === "rays" ? row(L("Rows.rays.fan"), lightType === "directional" ? L("FanHint") : L("FanOnlyDirectional"),
-    slider(field("fan"), v.fan, ...LIMITS.fan, 0.5), lightType === "directional" ? "" : "pv-na") : "";
-  return `<div class="pv-group pv-body" data-element="${key}">${r("brightness")}${tint}${r("density")}${r("scale")}${r("drift")}${fan}</div>`;
+  const e = v[key], path = k => `${key}.${k}`;
+  const r = k => rows.row(L(`Rows.${path(k)}`), L(`RowHints.${path(k)}`), slider(path(k), e[k], LIMITS[key][k], STEPS[path(k)]));
+  const tint = rows.row(L(`Rows.${key}.tint`), L("TintHint"), rows.colour(field(path("tint")), e.tint, { placeholder: L("TintNone") }));
+  const directional = lightType === "directional";
+  const fan = key === "rays" ? rows.row(L("Rows.rays.fan"), L(directional ? "FanHint" : "FanOnlyDirectional"), slider("fan", v.fan, LIMITS.fan, 0.5), { cls: directional ? "" : "pv-ignored" }) : "";
+  return lookGroup(r("brightness") + tint + r("density") + r("scale") + r("drift") + fan, key);
 }
+
+const lookGroup = (html, element = "") => `<div class="pn-grid pv-group pv-body"${element ? ` data-element="${element}"` : ""}>${html}</div>`;
+const slider = (path, value, [min, max], step = 0.05) =>
+  rows.range(field(path), value, { min, max, step, placeholder: path.split(".").reduce((o, k) => o?.[k], FLAGS.volumes.defaults) });
 
 const LIMITS = FLAGS.volumes.limits;
 const STEPS = { "mist.scale": 0.01 };
@@ -39,40 +41,34 @@ function buildTab(doc, group) {
   section.dataset.tab = TAB_ID;
   section.dataset.pvFor = doc.id ?? "";
   section.dataset.pvLightType = lightType;
-  const falloffs = Object.keys(FALLOFF).map(k => `<option value="${k}" ${k === v.falloff ? "selected" : ""}>${L(`FalloffModes.${k}`)}</option>`).join("");
-  const directional = lightType === "directional";
-  const na = directional ? "pv-na" : "";
-  const falloffHint = directional ? L("FalloffDirectional") : L("FalloffHint");
+  const directional = lightType === "directional", cls = directional ? "pv-ignored" : "";
   const defaults = usesDefaults(storedVolume(doc));
+  const hint = (own, none) => L(directional ? none : own);
   section.classList.toggle("pv-defaults", defaults);
-  section.innerHTML = `
-    <div class="pv-group">
-      ${row(L("Enabled"), L("EnabledHint"), `<input type="checkbox" name="${field("enabled")}" ${v.enabled ? "checked" : ""}>`)}
-      ${row(L("UseDefaults"), L("UseDefaultsHint"), `<input type="checkbox" name="${field("useDefaults")}" ${defaults ? "checked" : ""}>`)}
-      <div class="pv-actions">
-        <button type="button" class="pv-save-world" data-tooltip="${L("SaveWorldHint")}"><i class="fa-solid fa-globe"></i>${L("SaveWorld")}</button>
-        <button type="button" class="pv-save-scene" data-tooltip="${L("SaveSceneHint")}"><i class="fa-solid fa-map"></i>${L("SaveScene")}</button>
-      </div>
+  section.innerHTML = `<div class="pn-section pn-plain">
+    <div class="pn-grid pv-group">
+      ${rows.row(L("Enabled"), L("EnabledHint"), rows.checkbox(field("enabled"), v.enabled))}
+      ${rows.row(L("UseDefaults"), L("UseDefaultsHint"), rows.checkbox(field("useDefaults"), defaults))}
     </div>
-    <div class="pv-group pv-body">
-      ${row(L("Brightness"), L("BrightnessHint"), slider(field("brightness"), v.brightness, ...LIMITS.brightness, 0.05))}
-      ${row(L("Falloff"), falloffHint, `<select name="${field("falloff")}">${falloffs}</select>`, na)}
-      ${row(L("Distance"), directional ? L("FalloffDirectional") : L("DistanceHint"),
-        `<input type="number" name="${field("distance")}" value="${v.distance ?? ""}" min="0" step="any" placeholder="${L("Auto")}"><span class="units">${units}</span>`, na)}
-      ${row(L("SourceBlur"), directional ? L("NoSource") : L("SourceBlurHint"), slider(field("sourceBlur"), v.sourceBlur, ...LIMITS.sourceBlur, 0.05), na)}
-      ${row(L("SourceGlow"), directional ? L("NoSource") : L("SourceGlowHint"), slider(field("sourceGlow"), v.sourceGlow, ...LIMITS.sourceGlow, 0.05), na)}
-    </div>
+    ${rows.actions(rows.button(L("SaveWorld"), { icon: "fa-solid fa-globe", hint: L("SaveWorldHint"), cls: "pv-save-world" }),
+      rows.button(L("SaveScene"), { icon: "fa-solid fa-map", hint: L("SaveSceneHint"), cls: "pv-save-scene" }))}
+    ${lookGroup([
+      rows.row(L("Brightness"), L("BrightnessHint"), slider("brightness", v.brightness, LIMITS.brightness)),
+      rows.row(L("Falloff"), hint("FalloffHint", "FalloffDirectional"), rows.select(field("falloff"), v.falloff, Object.keys(FALLOFF).map(k => [k, L(`FalloffModes.${k}`)])), { cls }),
+      rows.row(L("Distance"), hint("DistanceHint", "FalloffDirectional"), rows.number(field("distance"), v.distance, { min: 0, placeholder: L("Auto"), unit: units }), { cls }),
+      rows.row(L("SourceBlur"), hint("SourceBlurHint", "NoSource"), slider("sourceBlur", v.sourceBlur, LIMITS.sourceBlur), { cls }),
+      rows.row(L("SourceGlow"), hint("SourceGlowHint", "NoSource"), slider("sourceGlow", v.sourceGlow, LIMITS.sourceGlow), { cls })
+    ].join(""))}
     ${elementRows("rays", v, lightType)}
     ${elementRows("motes", v, lightType)}
-    ${elementRows("mist", v, lightType)}`;
+    ${elementRows("mist", v, lightType)}</div>`;
   return section;
 }
 
-// Core's <range-picker> and <color-picker> update their own value on release, so the inner input is read while it moves.
+// Core's <color-picker> updates its own value on release, so its text box is read while it changes.
 function liveValue(el) {
   if (!el) return undefined;
   const tag = el.tagName?.toLowerCase();
-  if (tag === "range-picker") return el.querySelector('input[type="range"]')?.value ?? el.value;
   if (tag === "color-picker") {
     const text = el.querySelector('input[type="text"]');
     return text ? text.value : el.value;
@@ -110,8 +106,7 @@ function fillTab(section, v) {
     if (OWN_ONLY.has(path[0])) continue;
     let value = v;
     for (const k of path) value = value?.[k];
-    const text = value === null || value === undefined ? "" : String(value);
-    kit.form.show(section, input, text);
+    kit.showValue(input, value);
   }
 }
 
@@ -119,6 +114,7 @@ function fillTab(section, v) {
 function lockLook(section, locked) {
   section.classList.toggle("pv-defaults", locked);
   for (const b of section.querySelectorAll(".pv-body")) {
+    kit.dim(b, "defaults", locked);
     for (const el of b.querySelectorAll("[name], input, select")) el.disabled = locked;
   }
 }
@@ -142,14 +138,14 @@ async function saveDefault(section, doc, where) {
 }
 
 // Shows whether the scene has its own default look, with a button to drop it; the button acts at once.
-export function buildSceneSection(scene, rows) {
+export function buildSceneSection(scene) {
   const box = document.createElement("div");
   box.className = "pn-grid pn-scene-volumes";
   const paint = () => {
     const own = hasLook(sceneLookOf(scene));
     box.innerHTML = rows.row(L("SceneLook"), L("SceneLookHint"),
-      `<div class="pn-field"><span class="pn-scene-state">${L(own ? "SceneLookOwn" : "SceneLookWorld")}</span>
-       ${own ? rows.button("pn-scene-clear", "fa-solid fa-eraser", L("SceneLookClear"), L("SceneLookClearHint")) : ""}</div>`);
+      `<div class="pn-field"><span class="pn-scene-state">${kit.escapeHtml(L(own ? "SceneLookOwn" : "SceneLookWorld"))}</span>
+       ${own ? rows.button(L("SceneLookClear"), { icon: "fa-solid fa-eraser", hint: L("SceneLookClearHint"), cls: "pn-scene-clear" }) : ""}</div>`);
     box.querySelector(".pn-scene-clear")?.addEventListener("click", async () => {
       try { await clearFlag(scene, FLAGS.volumesLook); } catch (err) { reportError(`volumes | couldn't clear the scene's look`, err); }
       paint();
@@ -186,15 +182,14 @@ function wireTab(section, doc) {
   }
   section.querySelector(".pv-save-world")?.addEventListener("click", () => saveDefault(section, doc, "world"));
   section.querySelector(".pv-save-scene")?.addEventListener("click", () => saveDefault(section, doc, "scene"));
-  kit.form.wire(section);
+  for (const el of section.querySelectorAll(".pv-ignored")) kit.dim(el, "type", true);
   const sync = () => {
-    kit.form.readouts(section);
     const live = readTab(section);
-    for (const b of section.querySelectorAll(".pv-body")) b.classList.toggle("pv-off", !live.enabled);
+    for (const b of section.querySelectorAll(".pv-body")) kit.dim(b, "enabled", !live.enabled);
   };
   section.addEventListener("input", sync);
   section.addEventListener("change", sync);
-  for (const b of section.querySelectorAll(".pv-body")) b.classList.toggle("pv-off", !volumeOf(doc).enabled);
+  for (const b of section.querySelectorAll(".pv-body")) kit.dim(b, "enabled", !volumeOf(doc).enabled);
 }
 
 // The section sits outside the sheet's parts, so partial re-renders keep it; ensureTab re-adds the nav entry.
@@ -215,6 +210,7 @@ function onRenderLightConfig(app, html) {
   if (section && (section.dataset.pvFor !== (doc.id ?? "") || section.dataset.pvLightType !== lightType)) { section.remove(); section = null; }
   if (!section) {
     section = buildTab(doc, group);
+    rows.finish(app, section.firstElementChild);
     wireTab(section, doc);
     if (animSection && animNav) animSection.after(section);
     else {

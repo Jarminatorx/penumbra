@@ -19,24 +19,17 @@ export function buildSheetSection(doc, ui) {
   const sizeKey = angular ? "size" : "bulb";
   const sizeVal = angular ? f.size : (f.bulb ?? (f.size === null || f.size === undefined || f.size === "" ? null : Number(f.size) * 2));
   const val = v => (v === null || v === undefined ? "" : v);
-  const fieldset = document.createElement("fieldset");
-  fieldset.className = "pn-section pn-soft-shadows";
-  fieldset.dataset.pnKey = "pn:shadows";
-  fieldset.innerHTML = `
-    <legend><i class="fa-solid fa-circle-half-stroke pn-icon"></i>${L("Legend")}</legend>
-    <div class="pn-grid">
-      ${ui.row(L("Mode"), L("ModeHint"), ui.select(flagField(FLAGS.shadows, "mode"), f.mode === "off" ? "off" : "default",
-        [["default", L("On")], ["off", L("Off")]]))}
-      ${ui.row(size.label, size.hint, ui.range(flagField(FLAGS.shadows, sizeKey), val(sizeVal), 0, size.max, size.step, size.unit, { placeholder: size.placeholder }), { cls: "pn-needs-on" })}
-      ${ui.row(L("Tint"), L("TintHint"), tintField(flagField(FLAGS.shadows, "tint"), tintOf(f.tint), L("TintNone")), { cls: "pn-tint-row" })}
-      ${ui.row(L("TintDim"), L("TintDimHint"), `<input type="checkbox" name="${flagField(FLAGS.shadows, "tintDim")}" ${f.tintDim === true ? "checked" : ""}>`, { cls: "pn-tint-dim-row" })}
-    </div>
-    <p class="pn-note pn-cone-note" hidden><i class="fa-solid fa-circle-info"></i>${L("ConeNote")}</p>`;
+  const fieldset = ui.section("pn:shadows", L("Legend"), ui.grid([
+    ui.row(L("Mode"), L("ModeHint"), ui.select(flagField(FLAGS.shadows, "mode"), f.mode === "off" ? "off" : "default", [["default", L("On")], ["off", L("Off")]])),
+    ui.row(size.label, size.hint, ui.range(flagField(FLAGS.shadows, sizeKey), val(sizeVal), { min: 0, max: size.max, step: size.step, unit: size.unit, placeholder: size.placeholder, free: true }), { cls: "pn-needs-on" }),
+    ui.row(L("Tint"), L("TintHint"), ui.colour(flagField(FLAGS.shadows, "tint"), tintOf(f.tint), { placeholder: L("TintNone") }), { cls: "pn-tint-row" }),
+    ui.row(L("TintDim"), L("TintDimHint"), ui.checkbox(flagField(FLAGS.shadows, "tintDim"), f.tintDim === true), { cls: "pn-tint-dim-row" })
+  ].join("")) + ui.note(L("ConeNote"), { icon: "fa-solid fa-circle-info", cls: "pn-cone-note", hidden: true }), { icon: "fa-solid fa-circle-half-stroke", cls: "pn-soft-shadows" });
 
   const mode = fieldset.querySelector("select");
   const sync = () => {
     const on = mode.value !== "off";
-    for (const r of fieldset.querySelectorAll(".pn-needs-on")) r.classList.toggle("pn-na", !on);
+    for (const r of fieldset.querySelectorAll(".pn-needs-on")) kit.dim(r, "mode", !on);
   };
   const onEdit = () => {
     sync();
@@ -52,12 +45,6 @@ export function buildSheetSection(doc, ui) {
   for (const el of [tintRow, dimBox]) for (const t of ["input", "change"]) el?.addEventListener(t, ev => { if (!fieldset.contains(el)) onEditSoon(ev); });
   sync();
   return fieldset;
-}
-
-// Core's <color-picker> when there is one (blank = none), else text and a swatch.
-function tintField(name, value, none) {
-  if (globalThis.customElements?.get?.("color-picker")) return `<color-picker name="${name}" value="${value}" placeholder="${none}"></color-picker>`;
-  return `<input type="text" name="${name}" value="${value}" placeholder="${none}">`;
 }
 
 function readSheet(root, tintRow = null, dimBox = null) {
@@ -86,7 +73,7 @@ function injectTokenSheet(app, element) {
       if (footer) footer.before(section);
       else form.append(section);
     }
-    kit.ui.finish(app, root, section);
+    kit.ui.finish(app, section);
     app.setPosition?.({ height: "auto" });
   } catch (err) {
     reportError(`soft-shadows | failed to add the Penumbra section to the token sheet`, err);

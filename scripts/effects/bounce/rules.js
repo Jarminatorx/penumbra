@@ -1,8 +1,9 @@
 import { SEE_GAIN } from "../../core/bounce/mesh.js";
 import { errorOnce } from "../../core/report.js";
-import { num, worldGet } from "./config.js";
+import { worldGet } from "./config.js";
 import { FEATURE, simpleState } from "./state.js";
 import { isRunning } from "../../host/lifecycle/feature.js";
+import { numberOr as num } from "../../../node_modules/panel-kit/lib/numbers.js";
 
 // Tokens standing in lifted shade are seen (Foundry's testInsideLight): in a light's bounce, or in its Shadow Tint, each
 // with a Dim light box of its own, and only from the brightness the world's "Dim light from" sets.

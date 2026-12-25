@@ -50,7 +50,8 @@ function ignoredRows(root, sheetType) {
 function showRowsNoLongerIgnored(root, want) {
   for (const g of root.querySelectorAll("[data-pn-ignored]")) {
     if (want.has(g)) continue;
-    g.classList.remove("pn-na", "pn-hidden-row");
+    kit.dim(g, "ignored", false);
+    g.classList.remove("pn-hidden-row");
     delete g.dataset.pnIgnored;
     setNote(g, null);
   }
@@ -73,7 +74,7 @@ function followEmissionAngle(root, rot, sheetType) {
   const angleEl = root.querySelector('[name="config.angle"]');
   const update = () => {
     const full = point && isFullCircle(angleEl);
-    rot.classList.toggle("pn-na", full);
+    kit.dim(rot, "cone", full);
     if (point) setNote(rot, full ? L("RotationNeedsCone") : null);
   };
   update();
@@ -90,7 +91,7 @@ export function markIgnored(root, doc, sheetType) {
   showRowsNoLongerIgnored(root, want);
   for (const [g, note] of want) {
     // minimalTargetSheet hides a target's rows.
-    g.classList.add(sheetType === "target" ? "pn-na" : "pn-hidden-row");
+    if (sheetType === "target") kit.dim(g, "ignored", true); else g.classList.add("pn-hidden-row");
     g.dataset.pnIgnored = "1";
     setNote(g, note);
   }
@@ -112,7 +113,7 @@ export function watchSoftRelevance(root, section, sheetType) {
     const cone = sheetType === "point" && angle && angle.value !== "" && Number(angle.value) < 360;
     const off = walls && walls.type === "checkbox" && !walls.checked;
     const na = !!(cone || off);
-    section.classList.toggle("pn-na-section", na);
+    kit.dim(section, "light", na);
     if (note) note.hidden = !na;
   };
   root._pnSoftWatch?.abort();

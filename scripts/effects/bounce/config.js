@@ -4,6 +4,7 @@ import { readFlag } from "../../host/scene/flags.js";
 import { typeInForce } from "../../host/scene/lights.js";
 import { previewedSetting } from "../../host/settings/values.js";
 import { S } from "./state.js";
+import { numberOr as num } from "../../../node_modules/panel-kit/lib/numbers.js";
 
 // Three levels, each filling the blanks of the one above: world settings (the look, and which light types bounce),
 // scene flags, and light flags (mode "default" / "on" / "off", and its own look).
@@ -59,8 +60,6 @@ export function bounceFlags(doc) {
   for (const key of LOOK) if (given(own[key]) && Number.isFinite(Number(own[key]))) out[key] = Number(own[key]);
   return out;
 }
-
-export const num = (v, d) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? d : Number(v));
 
 // A light's Spread, its own or else the scene's / world's: 0.1 to 3.
 export const spreadOf = cfg => spreadCurve(num(cfg?.spread, DEFAULT_SPREAD));

@@ -21,7 +21,7 @@ function placeIn(root) {
 function build(scene) {
   const parts = [];
   if (isRunning("bounce")) parts.push([`<i class="fa-solid fa-sun pn-icon"></i>${T("PENUMBRA.Bounce.SceneLegend")}`, buildBounceRows(scene, sectionUI)]);
-  if (isRunning("volumes")) parts.push([`<i class="fa-solid fa-smog pn-icon"></i>${T("PENUMBRA.SceneConfig.Volumes")}`, buildVolumesRow(scene, sectionUI)]);
+  if (isRunning("volumes")) parts.push([`<i class="fa-solid fa-smog pn-icon"></i>${T("PENUMBRA.SceneConfig.Volumes")}`, buildVolumesRow(scene)]);
   if (!parts.length) return null;
   const fieldset = document.createElement("fieldset");
   fieldset.className = "pn-section pn-scene";
@@ -44,7 +44,7 @@ export function onRenderSceneConfig(app, html) {
   if (!fieldset) return;
   const { parent, before } = placeIn(root);
   if (before) before.before(fieldset); else parent.appendChild(fieldset);
-  kit.linkSliders(fieldset);
+  sectionUI.finish(app, fieldset);
   previewBounce(scene, fieldset.querySelector(".pn-scene-bounce"));
 }
 

@@ -2,7 +2,7 @@ import { MODULE_ID } from "../../core/ids.js";
 import { errorOnce } from "../../core/report.js";
 
 // Patches go into a fragment source in this order, whoever asks first.
-const PATCH_ORDER = ["projection", "gobo", "spot", "blend", "mask"];
+const PATCH_ORDER = ["projection", "gobo", "spot", "blend", "mask", "shade"];
 
 const registry = new Map();
 const failures = {};
@@ -164,6 +164,8 @@ export function ensurePatched(source, layerId, mesh, ids) {
   const swapped = To.create();
   for (const [k, v] of Object.entries(shader.uniforms)) if (k in swapped.uniforms) swapped.uniforms[k] = v;
   mesh.shader = swapped;
+  // Foundry animates a light through the uniforms its mesh keeps.
+  mesh.uniforms = swapped.uniforms;
   const layer = source.layers?.[layerId];
   if (layer && "shader" in layer) layer.shader = swapped;
   countSwap(From, To);

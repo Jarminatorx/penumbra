@@ -307,7 +307,7 @@ test("a directional light turned in place throws a wall's shadow to the other si
   expect(seen.keys[0]).not.toBe(seen.keys[1]);
 });
 
-test("a sighted token's view takes each light's soft edge, and a tall token behind a low wall shows above its shadow", async ({ gmPage }) => {
+test("a sighted token's view takes each light's soft edge, and a tall token behind a low wall shows above its shadow to a viewer who sees over the wall", async ({ gmPage }) => {
   const seen = await gmPage.evaluate(async () => {
     const { T } = e2e, sv = T.softVision;
     const [viewer, giant] = await canvas.scene.createEmbeddedDocuments('Token', [
@@ -316,13 +316,18 @@ test("a sighted token's view takes each light's soft edge, and a tall token behi
     ]);
     viewer.object.control();
     await e2e.frames(12);
+    const view = () => ({ visible: giant.object.visible, revealed: sv.revealed, revealMeshes: sv.revealMeshes.size });
+    const short = view();
+    await viewer.update({ flags: { 'wall-profile': { tokenHeight: 3 } } });
+    await e2e.frames(12);
     const src = e2e.source('low'), entry = sv.meshes.get(src);
     const hides = T.lowShadowTest(src);
     return {
       box: { name: sv.box?.name, inVision: !!sv.box?.parent, meshes: sv.meshes.size },
       lowLamp: { mesh: !!entry, visible: entry?.mesh.visible, maskBound: !!entry?.mesh.shader.uniforms.uMask, rect: [...(entry?.mesh.shader.uniforms.uRect ?? [])].map(Math.round) },
       shapeBack: src.shape.points.length > 0,
-      giant: { inShadowOnTheFloor: hides(2000, 865), eyesClear: !T.lowWallHides(hides, 2000, 865, 0), revealed: sv.revealed, revealMeshes: sv.revealMeshes.size }
+      giant: { inShadowOnTheFloor: hides(2000, 865), eyesClear: !T.lowWallHides(hides, 2000, 865, 0) },
+      short, tall: view()
     };
   });
 
@@ -332,7 +337,8 @@ test("a sighted token's view takes each light's soft edge, and a tall token behi
   expect(seen.shapeBack, "the light's own shape is back once Foundry has drawn its vision").toBe(true);
   expect(seen.giant.inShadowOnTheFloor).toBe(true);
   expect(seen.giant.eyesClear, 'a token 3 units tall stands higher than the shadow of a wall 2 units high').toBe(true);
-  expect(seen.giant.revealed, "drawn into the view by its picture").toBeGreaterThanOrEqual(1);
+  expect(seen.short, "the wall blocks a short viewer's sight, so the giant leaves no ghost").toEqual({ visible: false, revealed: 0, revealMeshes: 0 });
+  expect(seen.tall, 'drawn into the view by its picture').toEqual({ visible: true, revealed: 1, revealMeshes: 1 });
 });
 
 test("the settings window previews a bulb size before it is saved, Visualize draws a light's shapes, and old or odd flags are read", async ({ gmPage }) => {

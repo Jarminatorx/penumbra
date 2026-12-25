@@ -2,7 +2,7 @@ import { test, expect } from 'foundry-test';
 
 const SCENE = '__e2e_penumbra_startup';
 const FEATURES = ['softShadows', 'spot', 'directional', 'volumes', 'bounce'];
-const API = ['bounce', 'debugDrag', 'directional', 'filterLevel', 'follow', 'handlesMovingEdges', 'lightAppears', 'live', 'macros', 'migrate', 'motion', 'perf', 'presets', 'softShadows', 'spot', 'status', 'volumes'];
+const API = ['bounce', 'debugDrag', 'directional', 'filterLevel', 'follow', 'handlesMovingEdges', 'lightAppears', 'live', 'macros', 'migrate', 'motion', 'perf', 'presets', 'provideShade', 'qualityLevel', 'readLight', 'softShadows', 'spot', 'status', 'volumes'];
 
 async function setAndReload(gmPage, values) {
   await gmPage.evaluate(async (values) => {

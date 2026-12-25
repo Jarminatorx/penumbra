@@ -1,9 +1,10 @@
 import { pointInPolygon } from "../../core/polygon.js";
-import { beamCoverage, beamOver, intersectRect, roundUp } from "../../core/volume-geometry.js";
+import { beamCoverage, beamOver, roundUp } from "../../core/volume-geometry.js";
 import { pxPerUnit } from "../../host/scene/canvas.js";
 import { dropTarget, sizedTarget } from "../../host/render/gpu.js";
 import { tokenHeight } from "../../host/walls/heights.js";
 import { entriesById, entryCount } from "./entries.js";
+import { intersectRect } from "../../../node_modules/panel-kit/lib/rect.js";
 
 let cut = null;
 

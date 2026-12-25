@@ -90,6 +90,7 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   ],
   "penumbraLightBlend": [
     "light/look/blend.js",
+    "light/look/shade.js",
   ],
   "penumbraLive": [
     "effects/volumes/index.js",
@@ -104,6 +105,7 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   "penumbraSettingsPreview": [
     "light/look/blend.js",
     "effects/soft-shadows/index.js",
+    "light/look/shade.js",
     "effects/volumes/index.js",
     "effects/bounce/index.js",
   ],
@@ -199,6 +201,7 @@ exports[`settings and hooks > the handlers on each wrapped method, outermost fir
   "foundry.canvas.sources.PointLightSource.prototype._configureShaders": [
     "light/look/blend.js",
     "effects/soft-shadows/index.js",
+    "light/look/shade.js",
     "light/gobo/index.js",
   ],
   "foundry.canvas.sources.PointLightSource.prototype._createShapes": [
@@ -207,11 +210,13 @@ exports[`settings and hooks > the handlers on each wrapped method, outermost fir
   "foundry.canvas.sources.PointLightSource.prototype._drawMesh": [
     "light/look/blend.js",
     "effects/soft-shadows/index.js",
+    "light/look/shade.js",
     "light/gobo/index.js",
   ],
   "foundry.canvas.sources.PointLightSource.prototype._updateCommonUniforms": [
     "light/look/blend.js",
     "effects/soft-shadows/index.js",
+    "light/look/shade.js",
     "light/gobo/index.js",
   ],
   "foundry.canvas.sources.PointLightSource.prototype._updateGeometry": [

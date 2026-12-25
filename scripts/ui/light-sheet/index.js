@@ -63,7 +63,7 @@ function penumbraSections(app, root, doc) {
   for (const [selector, wanted, build] of sectionPlans(app, doc, sheetType)) {
     let el = keptSection(root, selector, wanted, sheetType);
     if (!wanted) continue;
-    if (!el) { el = build(); el.dataset.pnLightType = sheetType; sectionUI.finish(app, root, el); }
+    if (!el) { el = build(); el.dataset.pnLightType = sheetType; sectionUI.finish(app, el); }
     out.push(el);
   }
   return out;
@@ -96,7 +96,7 @@ function placeBasicRows(layout) {
 function weightElevation(rows) {
   const elevation = rows.querySelector('input[name="elevation"]');
   const d = canvas?.dimensions?.distance || 5;
-  if (elevation) kit.weighted(elevation, { min: -10 * d, max: 100 * d, curve: { mid: 5 * d }, zeroAt: 0.15, snap: "near0" });
+  if (elevation) kit.weighted(elevation, { min: -10 * d, max: 100 * d, curve: { mid: 5 * d }, zeroAt: 0.15, snap: "near0", free: true });
 }
 
 function compactLayout({ app, root, content, compact }) {

@@ -2,7 +2,7 @@ import { FLAGS } from "../../core/flag-schema.js";
 import { FLAT_SQUARES } from "../../core/gobo/frame.js";
 import { readFlag } from "../../host/scene/flags.js";
 import { typeInForce } from "../../host/scene/lights.js";
-import * as fx from "../../../node_modules/panel-kit/fx.js";
+import * as fx from "../../../node_modules/panel-kit/lib/motion.js";
 
 const GOBO_DEFAULTS = FLAGS.gobo.defaults;
 

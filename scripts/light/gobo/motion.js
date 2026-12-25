@@ -2,7 +2,7 @@ import { projMap } from "../../core/frame-map.js";
 import { UNIT, coreZoom } from "../../core/gobo/frame.js";
 import { gridSize } from "../../host/scene/canvas.js";
 import { layerShaders } from "../../host/render/shader-patch.js";
-import * as fx from "../../../node_modules/panel-kit/fx.js";
+import * as fx from "../../../node_modules/panel-kit/lib/motion.js";
 
 // Pulse, Spin and Drift are one map per frame on the CPU, composed with the gobo's frame; Swirl and Ripple warp per pixel.
 // Light square → image, as fx.js's { a, b, c, d, tx, ty }.

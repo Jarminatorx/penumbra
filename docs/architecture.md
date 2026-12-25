@@ -29,7 +29,7 @@ A design must meet these. Each is recorded in the notes or enforced by the host.
 11. **Explicit frame budgets.** Mask drawing has 6 ms per frame; quality drops for 350 ms after a drag step; the stated preference is speed over fidelity.
 12. **No build step.** The module ships raw ES modules. `tools/release.mjs` ships the whole `scripts/` tree, so subdirectories are permitted.
 13. **Pure files stay pure.** Unit and render tests import them directly.
-14. **Stable external surface.** `api.handlesMovingEdges`, `api.lightAppears`, `api.filterLevel`, the flag layout under `flags.penumbra`, the settings keys, and the two third-party hooks.
+14. **Stable external surface.** `api.handlesMovingEdges`, `api.lightAppears`, `api.filterLevel`, `api.qualityLevel`, `api.readLight`, `api.provideShade` with the texel layout `penumbra-mural-v1`, the `penumbraQuality` hook, the flag layout under `flags.penumbra`, the settings keys, and the two third-party hooks.
 15. **Wall Profile owns heights and is a required module.** `module.json` requires Wall Profile and libWrapper, with no minimum version: the three modules ship against the latest Wall Profile. Penumbra reads heights through `host/walls/heights.js` alone, stores none, and carries no branch for an absent Wall Profile. An error inside Wall Profile's API surfaces.
 
 ## Part 2: Design
@@ -77,7 +77,7 @@ The layout is shared with Slow Doors and Wall Profile (decided 2026-12-20, under
 |---|---|---|
 | `core/` | `bounce/`, `gobo/` and `soft-shadows/` (each feature's maths), the spot, directional and volume geometry files, `polygon`, `frame-map`, `light-keys`, colour and brightness maths, `spanCover`, the flag schema (defaults and normalisers for every key), GLSL source and shared snippets, `report` | none |
 | `host/` | The services listed below, in `lifecycle/`, `settings/`, `frame/`, `render/`, `scene/` and `walls/` | `game`, `canvas`, `CONFIG`, `foundry`, `Hooks`, `PIXI` |
-| `light/` | `types/` (point and elevated, spot, directional, and what they share), `gobo/` (settings, textures, the shader patch, motion, uniform values), `shape/` (the shape's polygon, hard cut and finish, the mask service), `animate/` (motions, follow, live changes), `marker/` (what replaces Foundry's `controlIcon` for a spotlight or directional light, Visualize), `look/` (projection, Brightness 0, dark targets), the descriptor, light names | as `host/` |
+| `light/` | `types/` (point and elevated, spot, directional, and what they share), `gobo/` (settings, textures, the shader patch, motion, uniform values), `shape/` (the shape's polygon, hard cut and finish, the mask service), `animate/` (motions, follow, live changes), `marker/` (what replaces Foundry's `controlIcon` for a spotlight or directional light, Visualize), `look/` (projection, Brightness 0, dark targets, another module's shade), the descriptor, the reading other modules get of a light, light names | as `host/` |
 | `effects/` | `soft-shadows/`, `bounce/`, `volumes/`, `exposure` | as `host/` |
 | `ui/` | `light-sheet/` (the Ambient Light sheet: its feature, live session, layout, type buttons, field menu, presets, macros, Gobo preview), `canvas/` (snapping, Q / E, keybindings, the Lighting tools), `settings/` (the settings window, the performance panel), `sections/` (one sheet section per feature), `scene-config`, `live-colors`, `panel` | as `host/`, plus `document` and the panel kit |
 
@@ -128,7 +128,11 @@ Piece 1 is a change to what the rules count as lit and needs the two users' agre
 
 **Roofs.** `host/scene/surfaces.js` reads the surfaces that stop light from Foundry's `Scene#getSurfaces`. That list holds saved regions, so while one is dragged or its sheet is open its surfaces take the shape and height of Foundry's preview copy. A lamp or spotlight takes those between its bulb and its floor (`softSpec`); a type may give its own as `surfaces`, as the directional type does. `core/soft-shadows/roofs.js` works out where they fall, `core/soft-shadows/roof-edge.js` how much of the bulb a roof hides at its soft edge, `effects/soft-shadows/roofs.js` draws them over the finished walls of a mask, and `litShare` reads the same parts, so picture and rules agree (behaviour note 25). Bounce reads a lamp's lit floor from `litTest`, and works out a directional light's in `core/bounce/roof-landing.js`.
 
-**Another module's shade of a light.** Wall Murals darkens a light by its own texture, and its source is not at hand. The seam is `provideShade(id, shadeOf)` and `shadesOf(source)` in `light/shape/mask-service.js`: a module registers a function that answers null or `{ texture, rect, format }` for a source, with `rect` in scene px as `maskOf`'s and `format` a name the module sets for its texel layout. `shadesOf` lists every registered module's answer under its id. No effect reads a shade yet, and Penumbra's API does not offer `provideShade` yet. Two things wait for Wall Murals' source: the format an effect decodes, and a name to hear its redraws by. `NOTES.md` (0.37.0) records the old overlay's reading of `shadowMaskFor`; that reading went with the overlay in 0.50.45.
+**Another module's shade of a light.** Wall Murals shades a light by a texture it draws. `light/look/shade.js` offers `provideShade(id, shadeOf)` in Penumbra's API from init on. `shadeOf(source)` answers null or `{ texture, rect, format, glow }`: `rect` in scene px, `format` always `"penumbra-mural-v1"`, `glow` 1 by default. A texel is premultiplied: rgb is what passes × a, and a is 1 − solid / 2, where solid is the share stopped as by a wall. The call returns `changed(source)`, for a light whose answer is new, and `withdraw()`. A light that moves or refreshes asks again by itself. One module provides at a time, and a second is refused by name.
+
+The `shade` patch comes last in `PATCH_ORDER` and runs with Soft Shadows on or off. A light's shaders take it only while a module provides shades. `core/shade-patch.js` holds its rules: Glow raises the coloured part of what passes; the background layer shows the shade by the light's Brightness; and with no shadow mask the illumination layer fades towards the scene's darkness. Bounce and Volumetrics do not read the shade yet; they can ask `shadeOf`.
+
+**A light as other modules read it.** `api.readLight(source)` (`light/reading.js`) answers `{ type, x, y, z, floor, radius, direction, bulb }`, or null for the scene-wide light. `x`, `y`, `radius` and `bulb.px` are scene px; `z` and `floor` are elevations. `z` is null for a bulb at or below its floor, where walls count as full height, and for a directional light, which has `direction` (`toLight`, `altitude`) in its place. `bulb` is `{ px }` or `{ deg }` as the mask draws it, Breathe included, and null while the light's shadows are hard.
 
 Shape finishing is a step of the light layer (`light/shape/finish.js`), and the wall and edge services live in `host/`. `softHooks` is gone.
 
@@ -151,7 +155,7 @@ export const feature = defineFeature({
 
 `defineFeature` throws for a member the contract lacks or one of the wrong type, and fills the members a part leaves out: a part with no `isActive` counts as active once its `init` has returned.
 
-`penumbra.js` holds the ordered list of these objects and nothing else: 27 parts. `host/lifecycle/start.js` runs the list. At Foundry's init every part registers its settings, then every part whose switch is on installs itself, both in the list's order. At ready each running part gives its API. A part that throws is reported, named in `api.status()`, and shown to the GM; the parts after it start.
+`penumbra.js` holds the ordered list of these objects and nothing else: 29 parts. `host/lifecycle/start.js` runs the list. At Foundry's init every part registers its settings, then every part whose switch is on installs itself, both in the list's order. At ready each running part gives its API. A part that throws is reported, named in `api.status()`, and shown to the GM; the parts after it start.
 
 The list's order is the order of every chain, because wraps, listeners, disposers and frame work all run in the order they were added. The first part to wrap a method is that method's outermost handler. `test/unit/entry-cases.js` snapshots each chain, so a change of the list's order shows as a changed snapshot.
 
@@ -213,7 +217,7 @@ A unit test parses the imports of every file in `scripts/` and fails on a breach
 3. `core/` references no host global.
 4. Raw `flags[MODULE_ID]` access appears only in `host/scene/flags.js`.
 5. `libWrapper` and direct prototype assignment appear only in `host/lifecycle/wrap.js`.
-6. The panel kit is imported only under `ui/`, apart from `fx.js`, which holds its image maths and GLSL and no UI.
+6. The panel kit's `components/` are imported only under `ui/`, and its `foundry/` only under `host/`. Its `lib/` is pure, and any layer may import it.
 7. Wall Profile's id appears only in `host/walls/heights.js`.
 8. No import cycles.
 9. A ticker is reached only in `host/frame/schedule.js`.
@@ -249,7 +253,7 @@ To consider later (raised 2026-12-20): Wall Profile as the owner of edge motion 
 
 **Runtime toggling.** Only Volumetrics and Bounce switch without a reload. The feature contract makes live switching possible for the others, and this design does not require it.
 
-**Wall Murals.** The shade seam (`provideShade`, `shadesOf` in `light/shape/mask-service.js`) is unread. It needs Jar's answers on the texel layout, the redraw signal and who patches the light shader.
+**Wall Murals.** Decided 2026-12-24 (Mark): Murals requires Penumbra, and Penumbra applies Murals' texture to the light shaders. Both sides are in place ("Another module's shade of a light"), and Murals' `lights.spec.js` tests the two modules together. Bounce and Volumetrics reading the shade waits.
 
 **Vision and detection on the mask.** The four pieces under "Services between effects" are unscheduled. Piece 1 changes what the rules count as lit and needs both users' agreement.
 

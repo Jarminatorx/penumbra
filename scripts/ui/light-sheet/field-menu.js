@@ -23,7 +23,8 @@ function optionLabel(el, v) {
 }
 
 function show(v, el) {
-  if (blank(v)) return el.placeholder ? F("Blank", { value: el.placeholder }) : "—";
+  if (blank(v) && el.tagName === "SELECT" && kit.valueInForce(el) !== null) return optionLabel(el, "");
+  if (blank(v)) { const shown = el.placeholder; return shown ? F("Blank", { value: shown }) : "—"; }
   if (typeof v === "boolean") return v ? L("On") : L("Off");
   if (typeof v === "number") return String(Math.round(v * 1000) / 1000);
   return el.tagName === "SELECT" ? optionLabel(el, v) : String(v);
@@ -89,11 +90,11 @@ const FEATURE_DEFAULTS = new Map([
   [FLAGS.gobo.key, goboDefault]
 ]);
 
-const showsDefaultAsPlaceholder = el => !!el && el.type === "number" && !!el.placeholder;
+const blankIsDefault = el => !!el && (el.dataset.pnDefault !== undefined || (el.type === "number" && !!el.placeholder));
 
-// { value: null } means blank: the field's placeholder shows the default it stands for.
+// { value: null } means blank: the field shows the default it stands for.
 export function defaultFor(doc, name, el) {
-  if (showsDefaultAsPlaceholder(el)) return { value: null };
+  if (blankIsDefault(el)) return { value: null };
   // Core's default radius of 0 leaves a light with no light.
   if (name in RADIUS_SQUARES) return { value: RADIUS_SQUARES[name] * doc.parent.grid.distance };
   if (isFoundryField(name)) return foundryDefault(doc, name);
