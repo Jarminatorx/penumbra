@@ -65,15 +65,19 @@ export function plays(baseline, { setup = [], press, run }) {
 
 const NEEDED = ["title", "pass", "fail"];
 
+/** The most checks one scene holds, a to m: with more, the buttons in the panel's bar are under 24 px wide. */
+const MOST_CHECKS = 13;
+
 const sides = press => [press, ...(press.back ? [press.back] : [])];
 
 const lacksPress = step => (step.press ?? []).flatMap(sides).some(side => !side.label || !Array.isArray(side.actions));
 
-/** What stops a scene list from being a guided test: every check says what the person should see, what passes and what fails. */
+/** What stops a scene list from being a guided test: every check says what the person should see, what passes and what fails, and no scene holds too many. */
 export function testProblems(scenes) {
   const keys = scenes.map(s => s.key);
   return [
     ...keys.filter((key, i) => !key || keys.indexOf(key) !== i).map(key => (key ? `two scenes share the key "${key}"` : "a scene has no key")),
+    ...scenes.filter(({ steps }) => steps?.length > MOST_CHECKS).map(({ key, steps }) => `"${key}" has ${steps.length} checks: sort them into scenes of ${MOST_CHECKS} or fewer, one for each subject`),
     ...scenes.flatMap(({ key, steps }) => (steps?.length ? steps.flatMap((step, i) => {
       const missing = [...NEEDED.filter(field => !step[field]), ...(step.expect || step.look ? [] : ["expect"]), ...(conditionsOf(step) ? [] : ["conditions"]), ...(lacksPress(step) ? ["a label and actions on every press button"] : [])];
       return missing.length ? [`"${key}" check ${i + 1} (${step.title ?? "no title"}) lacks ${missing.join(", ")}`] : [];
