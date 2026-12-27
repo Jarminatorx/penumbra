@@ -1,5 +1,4 @@
 export const getPath = (o, path) => path.split(".").reduce((a, k) => (a == null ? undefined : a[k]), o);
-export const setPath = (o, path, v) => { const ks = path.split("."); let x = o; for (const k of ks.slice(0, -1)) x = (x[k] ??= {}); x[ks.at(-1)] = v; };
 export const blank = v => v === null || v === undefined || v === "";
 const asList = v => (Array.isArray(v) ? v : v instanceof Set ? [...v] : null);
 export function same(a, b) {

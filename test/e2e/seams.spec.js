@@ -94,7 +94,11 @@ test('a motion is started, toggled off and refused through the API, and a light 
     const running = Object.keys(api.of(lamp));
     await api.toggle(lamp, 'pendulum');
     const out = { started, fresh: started.epoch >= before, running, stopped: Object.keys(api.of(lamp)), refused: await api.start(lamp, 'nope').then(() => null, (err) => err.message) };
-    for (let i = 0; i < 14; i++) await lamp.update({ x: 500 + i });
+    // The warning counts saves within 2 s, and a busy machine can take longer over these: the clock stands still.
+    const realNow = Date.now, now = realNow();
+    Date.now = () => now;
+    try { for (let i = 0; i < 14; i++) await lamp.update({ x: 500 + i }); }
+    finally { Date.now = realNow; }
     out.notes = [...document.querySelectorAll('#notifications li')].filter((li) => /sav|animat/i.test(li.textContent)).length;
     return out;
   });

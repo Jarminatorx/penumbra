@@ -217,8 +217,8 @@
       {
         title: "A round lamp with Spot off", conditions: "The Spot feature is off for the world, so Foundry draws the spotlight as a round lamp.",
         expect: "The floor to the left of “Light” is lit pink.",
-        pass: "It is pink: the light is a round pool with “Light” at its centre.",
-        fail: "It is still black, or the pool is not centred on “Light”.",
+        pass: "It is pink: the light radius is centred on “Light”.",
+        fail: "It is still black, or the light radius is not centred on “Light”.",
         setup: [...features("spot"), AT_SPOT]
       },
       {
@@ -232,7 +232,7 @@
         title: "Its target gives no light", conditions: "The Spot feature is off for the world, and the spotlight itself is off. Its target stays on the map.", you: compare("Turn the spotlight on"),
         expect: "The floor round “Target” is black.",
         pass: "It is black.",
-        fail: "A dim pool of light lies round “Target”.",
+        fail: "A dim light radius lies round “Target”.",
         setup: [...features("spot"), update("AmbientLight", "spot", { hidden: true }), AT_SPOT],
         press: flip("Turn the spotlight on", [update("AmbientLight", "spot", { hidden: false })], "Turn the spotlight off", [update("AmbientLight", "spot", { hidden: true })])
       }

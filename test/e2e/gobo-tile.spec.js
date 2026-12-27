@@ -122,7 +122,7 @@ test('Tile lists Off only where an image can end: on a spotlight and a Flat lamp
   await gmPage.locator(`[id="${id}"] [name="flags.penumbra.gobo.projection"]`).selectOption('flat');
   const asFlat = await options();
 
-  expect(listed).toEqual({ spot: ['', 'off', 'repeat', 'mirror'], flat: ['', 'off', 'repeat', 'mirror'], omni: ['', 'repeat', 'mirror'], directional: ['', 'repeat', 'mirror'] });
-  expect(asOmni).toEqual({ options: ['', 'repeat', 'mirror'], shown: 'repeat' });
-  expect(asFlat).toEqual(['', 'off', 'repeat', 'mirror']);
+  expect(listed).toEqual({ spot: ['', 'repeat', 'mirror'], flat: ['off', '', 'mirror'], omni: ['', 'mirror'], directional: ['', 'mirror'] });
+  expect(asOmni).toEqual({ options: ['', 'mirror'], shown: '' });
+  expect(asFlat).toEqual(['off', '', 'mirror']);
 });

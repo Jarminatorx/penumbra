@@ -26,6 +26,7 @@ export function entryTests(mode = "on") {
   const wraps = {};
   const registered = {}, keybindings = {}, warnings = [], errorsShown = [], errors = [], infos = [], lwRegistered = [];
   const stored = OFF ? { "penumbra.spot.enabled": false, "penumbra.directional.enabled": false, "penumbra.bounce.enabled": false } : {};
+  const sheetClasses = { "core.AmbientLightConfig": { id: "core.AmbientLightConfig", default: true } };
   const mod = { id: "penumbra", active: true, version: "test" };
   class PointLightSource { _createShapes() {} _configureShaders() { return {}; } _updateGeometry() {} _drawMesh() {} _updateCommonUniforms() {} initialize() {} destroy() {} }
   class AmbientLight { _onDragLeftMove(e) { this.dragged = canvas.grid.getSnappedPoint({ x: e.x, y: e.y }, { mode: 3 }); } _onDragLeftDrop() {} initializeLightSource() {} _getLightSourceData() { const d = this.document ?? {}; return { x: d.x, y: d.y, bright: 20, dim: 40 }; } _isLightSourceDisabled() { return false; } _refreshField() {} _getTooltipText() { return ""; } }
@@ -44,7 +45,7 @@ export function entryTests(mode = "on") {
       user: { isGM: true, id: "gm" }, time: { worldTime: 0 }, users: { activeGM: { isSelf: true } }, scenes: [], actors: [],
       settings: {
         register: (m, k, o) => { registered[`${m}.${k}`] = o; },
-        get: (m, k) => (`${m}.${k}` in stored ? stored[`${m}.${k}`] : registered[`${m}.${k}`]?.default),
+        get: (m, k) => (m === "core" && k === "sheetClasses" ? {} : `${m}.${k}` in stored ? stored[`${m}.${k}`] : registered[`${m}.${k}`]?.default),
         set: async (m, k, v) => { stored[`${m}.${k}`] = v; },
         settings: { get: key => registered[key] },
         storage: { get: () => ({ getSetting: () => null }) }
@@ -57,7 +58,8 @@ export function entryTests(mode = "on") {
     globalThis.CONST = { KEYBINDING_PRECEDENCE: { PRIORITY: 0 }, GRID_SNAPPING_MODES: { CENTER: 1, EDGE_MIDPOINT: 2, VERTEX: 65520 } };
     Math.clamp = (v, a, b) => Math.min(Math.max(v, a), b); Math.toRadians = d => d * Math.PI / 180;
     globalThis.canvas = { scene: { lights: { get: () => null } }, level: null, dimensions: { size: 100, distance: 5, distancePixels: 20, sceneRect: { x: 0, y: 0, width: 1000, height: 1000, right: 1000, bottom: 1000 }, rect: { x: -500, y: -500, width: 2000, height: 2000, right: 1500, bottom: 1500 } } };
-    globalThis.foundry = { canvas: { sources: { PointLightSource }, placeables: { AmbientLight }, groups: { EffectsCanvasGroup, CanvasVisibility }, layers: { LightingLayer } }, utils: { hasProperty: () => false } };
+    globalThis.foundry = { canvas: { sources: { PointLightSource }, placeables: { AmbientLight }, groups: { EffectsCanvasGroup, CanvasVisibility }, layers: { LightingLayer } }, applications: { sheets: { AmbientLightConfig: class {} }, apps: { DocumentSheetConfig: { registerSheet: (documentClass, scope, sheetClass) => { sheetClasses[`${scope}.${sheetClass.name}`] = { id: `${scope}.${sheetClass.name}`, default: false }; } } } }, utils: { hasProperty: () => false } };
+    globalThis.CONFIG = { ...globalThis.CONFIG, AmbientLight: { documentClass: class {}, sheetClasses: { base: sheetClasses } } };
     if (LIBWRAPPER) {
       globalThis.libWrapper = {
         register(pkg, target, fn) {
@@ -172,7 +174,7 @@ export function entryTests(mode = "on") {
   describe("settings and hooks", () => {
     test("settings registered, feature-prefixed, in display order", () => {
       expect(Object.keys(registered)).toEqual([
-        "penumbra.general.quality", "penumbra.general.lightBlend", "penumbra.general.brightnessAt", "penumbra.general.liveColors", "penumbra.general.debug",
+        "penumbra.general.quality", "penumbra.general.lightBlend", "penumbra.general.brightnessAt", "penumbra.general.debug",
         "penumbra.lightConfig.compact", "penumbra.lightConfig.dragSnap",
         "penumbra.softShadows.enabled", "penumbra.softShadows.thisClient", "penumbra.softShadows.bulbSize", "penumbra.softShadows.lightSize", "penumbra.softShadows.bulbMigrated", "penumbra.softShadows.directionalSize", "penumbra.softShadows.shadowStrength",
         "penumbra.spot.enabled",

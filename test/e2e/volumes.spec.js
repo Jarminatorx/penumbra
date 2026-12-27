@@ -161,7 +161,7 @@ test("the Volumetrics tab draws each edit at once, Preview off shows the light a
   const sheet = await openTab(gmPage, 'plain');
   const first = await gmPage.evaluate(() => {
     e2e.saves = [];
-    e2e.hook = Hooks.on('updateAmbientLight', (doc, changes, options) => { e2e.saves.push(!!options.penumbraSheet); });
+    e2e.hook = Hooks.on('updateAmbientLight', (doc, changes, options) => { e2e.saves.push(!!options.panelSession); });
     const root = e2e.doc('plain').sheet.element, tab = root.querySelector('section.pv-tab');
     return {
       title: root.querySelector('nav [data-tab="volumes"]').textContent.trim(), active: tab.classList.contains('active'),
@@ -213,7 +213,7 @@ test("the Volumetrics tab draws each edit at once, Preview off shows the light a
   await gmPage.mouse.up();
   await gmPage.waitForFunction(() => e2e.saves.length === 1);
 
-  const preview = sheet.locator('footer .pn-footer-switch input');
+  const preview = sheet.locator('footer .panel-footer-switch input');
   await preview.uncheck();
   await gmPage.waitForFunction(() => !e2e.report('plain')?.drawn);
   await preview.check();

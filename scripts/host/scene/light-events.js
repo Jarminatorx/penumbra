@@ -20,6 +20,9 @@ export function onLightEvent(hook, id, fn, { everyScene = false } = {}) {
   list.push({ id, fn, everyScene });
 }
 
+// The panel kit's SESSION_OPTION: every save of an open light window's live edits carries it.
+export const isWindowSave = options => !!options?.panelSession;
+
 const flattened = new WeakMap();
 
 // Flattened to paths with `_id` left out, worked out once for every subscriber.

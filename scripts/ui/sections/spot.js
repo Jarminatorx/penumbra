@@ -19,5 +19,5 @@ export function buildSheetSection(doc, ui) {
     ui.row(L("Falloff"), L("FalloffHint"), ui.range(name("falloff"), cfg.falloff, { min: 0, max: 1, step: 0.05 })),
     ui.row(L("Range"), L("RangeHint"), ui.number(name("range"), cfg.range, { min: 1, unit: units })),
     ui.row(L("Dim"), L("DimHint"), ui.checkbox(name("dim"), isDim(cfg)))
-  ].join("")), { icon: "penumbra-icon penumbra-icon-spot", cls: "pn-spot" });
+  ].join("")), { cls: "pn-spot" });
 }

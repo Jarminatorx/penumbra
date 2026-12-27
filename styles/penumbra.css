@@ -19,21 +19,21 @@
 .pn-section.pn-plain { border: none; padding: 0; margin: 0 0 0.1rem; }
 .pn-type-label { flex: 0 0 auto; font-weight: 600; margin-right: 0.2rem; white-space: nowrap; text-transform: capitalize; }
 
-/* With the Preview switch (the kit's footer switch) off, fields changed since opening glow red. */
+/* With the Preview switch off, the fields whose edits wait glow red. The panel kit marks them. */
 /* Changed fields: the value boxes and menus, not sliders. */
-.pn-changed :is(input:not([type="range"]):not([type="checkbox"]), select, textarea, color-picker, multi-select),
-:is(input:not([type="range"]):not([type="checkbox"]), select, textarea, color-picker).pn-changed {
+[data-panel-waiting] :is(input:not([type="range"]):not([type="checkbox"]), select, textarea, color-picker, multi-select),
+:is(input:not([type="range"]):not([type="checkbox"]), select, textarea, color-picker)[data-panel-waiting] {
   outline: 2px solid #e04040 !important; outline-offset: 1px; background-color: rgba(224, 64, 64, 0.15) !important;
 }
-.pn-changed input[type="checkbox"], input[type="checkbox"].pn-changed { outline: 2px solid #e04040; outline-offset: 1px; }
-.form-group.pn-changed > label, .pn-row.pn-changed > .pn-label { color: #ff7070; }
+[data-panel-waiting] input[type="checkbox"], input[type="checkbox"][data-panel-waiting] { outline: 2px solid #e04040; outline-offset: 1px; }
+.form-group[data-panel-waiting] > label, .pn-row[data-panel-waiting] > .pn-label { color: #ff7070; }
 
 /* ---------- A spotlight target's sheet: name, position, elevation only ---------- */
 .pn-target-hide { display: none !important; }
 
 /* ---------- Settings window: a heading per Penumbra feature ---------- */
 .pn-settings-head {
-  font-size: var(--font-size-13, 13px); font-weight: 600; margin: 0.6rem 0 0.1rem; padding: 0 0 1px var(--pn-sub-indent);
+  font-size: var(--font-size-13, 13px); font-weight: 600; margin: 0.6rem 0 0.1rem; padding: 0 0 1px;
   border-bottom: 1px solid var(--color-border-light-2, rgba(128,128,128,0.45)); cursor: pointer; user-select: none;
 }
 .form-group.pn-collapsed { display: none !important; }
@@ -49,7 +49,7 @@
 .pn-section .pn-seg button + button { margin-left: -1px; }
 .pn-section .pn-seg button i { margin-right: 0.35em; }
 .pn-section .pn-seg button.pn-active {
-  background: var(--color-warm-2, #c9593f); color: var(--color-light-1, #fff);
+  background: color-mix(in srgb, var(--color-warm-2, #c9593f) 86%, #000); color: var(--color-light-1, #fff);
   border-color: var(--color-warm-1, #ee9b3a); cursor: default;
 }
 
@@ -58,7 +58,7 @@
 .pn-type-row > .pn-seg { flex: 1; }
 .pn-type-row > .pn-visualize { flex: 0 0 auto; width: auto; padding: 0 0.6rem; height: 26px; line-height: 24px; margin: 0; white-space: nowrap; }
 .pn-type-row > .pn-visualize i { margin-right: 0.35em; }
-.pn-type-row > .pn-visualize.pn-active { background: var(--color-warm-2, #c9593f); color: #fff; }
+.pn-type-row > .pn-visualize.pn-active { background: color-mix(in srgb, var(--color-warm-2, #c9593f) 86%, #000); color: #fff; }
 
 /* ---------- Penumbra's own icons (toolbar, sheet): SVG masks in the text colour ---------- */
 .penumbra-icon::before {
@@ -99,7 +99,7 @@
 .pn-macro-slot.pn-has { border-style: solid; }
 .pn-macro-slot img { width: 20px; height: 20px; border: none; flex: 0 0 20px; }
 .pn-macro-slot span { overflow: hidden; text-overflow: ellipsis; }
-.pn-macro-slot .pn-empty, .pn-macro-slot .pn-missing { opacity: 0.6; font-style: italic; }
+.pn-macro-slot .pn-empty, .pn-macro-slot .pn-missing { opacity: 0.7; font-style: italic; }
 .pn-macro-row.pn-drop .pn-macro-slot { border-color: var(--color-warm-2, #c9593f); background: rgba(201, 89, 63, 0.12); }
 /* Panel kit 1.2: top rows and Macro row at the kit's box height, a little tighter (after the older rules, so they win). */
 .pn-section.pn-type > .form-group.pn-name-row { display: flex; align-items: center; gap: 0.3rem; margin: 0; padding: 0; }
@@ -113,7 +113,7 @@
 .pn-icon-btn { flex-basis: var(--pn-ctl-h); width: var(--pn-ctl-h); height: var(--pn-ctl-h); line-height: calc(var(--pn-ctl-h) - 2px); }
 /* Light Grading (core's Advanced Options, in the Basic tab): the Advanced tab hidden, a quiet note under the title. */
 .pn-hidden-tab, .pn-grading-hidden { display: none !important; }
-fieldset.pn-grading > .pn-grading-note { margin: -0.1rem 0 0.15rem; font-size: var(--font-size-11, 11px); font-style: italic; opacity: 0.55; }
+fieldset.pn-grading > .pn-grading-note { margin: -0.1rem 0 0.15rem; font-size: var(--font-size-11, 11px); font-style: italic; opacity: 0.7; }
 /* The first title under the tab bar clear of its line (a legend sits half above its box). */
 .application.pn-compact .window-content > :is(.tab, form > .tab) { padding-top: 6px; }
 /* The Name row like the Preset row under it: its box starts at the same place (not Foundry's label column). */

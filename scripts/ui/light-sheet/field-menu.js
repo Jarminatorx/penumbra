@@ -133,10 +133,23 @@ function otherSelected(doc, name) {
 
 const closeMenu = () => kit.menu.close();
 
+const drawn = new WeakMap();   // session -> what its untouched fields showed, by name
+
+// A field the light has no value for starts from what the sheet shows, so "Default" counts as unchanged.
+function noteDrawn(session, fields) {
+  if (!drawn.has(session)) drawn.set(session, new Map());
+  const values = drawn.get(session);
+  for (const el of fields) {
+    const name = el.getAttribute("name");
+    if (!values.has(name) && !session.edited(name)) values.set(name, fieldValue(el));
+  }
+}
+const openingOf = (session, name) => session.opening(name) ?? drawn.get(session).get(name) ?? null;
+
 // What the menu knows of one field: its values now, before, by default and in the light's preset.
 async function fieldFacts(session, el) {
-  const doc = session.doc, name = el.getAttribute("name");
-  const was = getPath(session.snapshot, name);
+  const doc = session.document, name = el.getAttribute("name");
+  const was = openingOf(session, name);
   const now = fieldValue(el, was);
   const def = defaultFor(doc, name, el);
   const presetName = readFlag(doc, FLAGS.preset) ?? null;
@@ -198,7 +211,7 @@ async function fieldItems(session, el) {
   const f = await fieldFacts(session, el);
   return [
     { info: true, label: sourceLabel(f) },
-    { label: F("ResetPrevious", { value: show(f.was, el) }), icon: "fa-solid fa-rotate-left", disabled: same(f.now, f.was), action: () => setFieldValue(el, f.was ?? null) },
+    { label: F("ResetPrevious", { value: show(f.was, el) }), icon: "fa-solid fa-rotate-left", disabled: same(f.now, f.was), action: () => setFieldValue(el, f.was) },
     resetDefaultItem(f),
     resetPresetItem(f),
     updatePresetItem(f),
@@ -211,11 +224,12 @@ async function fieldItems(session, el) {
 
 // Items for a whole section, from its heading.
 function sectionItems(session, fields) {
-  const changed = fields.filter(el => !same(fieldValue(el, getPath(session.snapshot, el.getAttribute("name"))), getPath(session.snapshot, el.getAttribute("name"))));
-  const withDefault = fields.map(el => [el, defaultFor(session.doc, el.getAttribute("name"), el)]).filter(([, d]) => d);
+  const opening = el => openingOf(session, el.getAttribute("name"));
+  const changed = fields.filter(el => !same(fieldValue(el, opening(el)), opening(el)));
+  const withDefault = fields.map(el => [el, defaultFor(session.document, el.getAttribute("name"), el)]).filter(([, d]) => d);
   return [
     { label: L("SectionPrevious"), icon: "fa-solid fa-rotate-left", disabled: !changed.length,
-      action: () => { for (const el of changed) setFieldValue(el, getPath(session.snapshot, el.getAttribute("name")) ?? null); } },
+      action: () => { for (const el of changed) setFieldValue(el, opening(el)); } },
     { label: L("SectionDefault"), icon: "fa-solid fa-arrow-rotate-left", disabled: !withDefault.length,
       action: () => { for (const [el, d] of withDefault) setFieldValue(el, d.value); } }
   ];
@@ -223,6 +237,7 @@ function sectionItems(session, fields) {
 
 // Attached on each render, replacing the last; Shift + right-click gives the browser's own menu.
 export function attach(root, session) {
+  noteDrawn(session, liveFields(root));
   kit.menu.attach(root, {
     fields: () => liveFields(root),
     fieldItems: el => fieldItems(session, el),

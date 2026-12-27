@@ -21,7 +21,8 @@ import { buildSheetSection as buildSpot } from "../sections/spot.js";
 import { installVolumesTab } from "../sections/volumes.js";
 import { groupSettings } from "../settings/window.js";
 import { addBrightnessRow, markIgnored, minimalTargetSheet, moveGrading, nestNameRow, placeSections, placeTintRow, removeAdvancedReset, renameSheet, watchSoftRelevance } from "./layout.js";
-import { followRadius, onLightUpdate, onSheetClose, replaceCorePreview, startSession } from "./session.js";
+import { followSession } from "./session.js";
+import { preferLightSheet, registerLightSheet } from "./sheet.js";
 
 // The look and behaviour come from the panel kit; everything here is about lights.
 const { refit } = kit;
@@ -29,7 +30,6 @@ const sectionUI = kit.ui;
 
 const hintsToTooltips = content => kit.compact.hintsToTooltips(content);
 const removeDuplicateSections = root => kit.compact.removeDuplicateSections(root);
-const makeDialogCollapsibles = (app, content) => kit.compact.makeDialogCollapsibles(app, content);
 
 const LIT_TYPES = ["directional", "spot", "point"];
 
@@ -103,7 +103,6 @@ function compactLayout({ app, root, content, compact }) {
   root.classList.toggle("pn-compact", compact);
   if (!compact) return;
   hintsToTooltips(content);
-  makeDialogCollapsibles(app, content);
   kit.compact.pinFooter(root);   // Preview and Update always in view
 }
 
@@ -115,14 +114,14 @@ function pinTypeAndTabs(layout) {
   if (layout.compact) kit.compact.pinTop(layout.root, typeSection && nav ? [typeSection, nav] : []);
 }
 
-function markAndStart(layout) {
+function markAndFollow(layout) {
   const { app, root, doc, sheetType, sections } = layout;
   markIgnored(root, doc, sheetType);
   minimalTargetSheet(app, root, sheetType);
   const soft = sectionOf(sections, "pn-soft-shadows");
   if (soft) watchSoftRelevance(root, soft, sheetType);
   renameSheet(app, root, sheetType);
-  startSession(app, root, doc);
+  followSession(app, root);
 }
 
 // Tabs differ in height, so a tab change refits the window.
@@ -140,17 +139,21 @@ function bindPreview(app, root) {
   catch (err) { errorOnce("lightConfig.goboPreview", `light config | gobo preview`, err); }
 }
 
-function layOut(app, root, doc, compact) {
+function layoutOf(app, root, doc) {
   const content = root.querySelector(".window-content") ?? root;
   const form = root.tagName === "FORM" ? root : root.querySelector("form") ?? root;
-  removeDuplicateSections(root);
   const basic = content.querySelector('.tab[data-tab="basic"]');
   const sections = penumbraSections(app, root, doc);
-  const layout = { app, root, doc, compact, content, form, basic, sections, rows: basic ?? form, sheetType: typeInForce(doc) };
+  return { app, root, doc, content, form, basic, sections, rows: basic ?? form, sheetType: typeInForce(doc), compact: !!game.settings.get(MODULE_ID, "lightConfig.compact") };
+}
+
+function layOut(app, root, doc) {
+  removeDuplicateSections(root);
+  const layout = layoutOf(app, root, doc);
   placeBasicRows(layout);
   compactLayout(layout);
   pinTypeAndTabs(layout);
-  markAndStart(layout);
+  markAndFollow(layout);
   refitOnTabChange(app, root);
   bindPreview(app, root);
   // The scroll position survives re-renders (a type change, a preset).
@@ -160,17 +163,19 @@ function layOut(app, root, doc, compact) {
 
 const sheetRoot = (app, element) => (element instanceof HTMLElement ? element : element?.[0] ?? app?.element);
 
+function attempt(fn) {
+  try { fn(); }
+  catch (err) { reportError(`light config | failed to lay out the light sheet`, err); }
+}
+
 function onRender(app, element) {
   const root = sheetRoot(app, element);
   const doc = app?.document;
   if (!root || !doc) return;
-  const compact = !!game.settings.get(MODULE_ID, "lightConfig.compact");
-
+  // The fields are there before the panel host's own listener, which shows in them the edits that wait.
+  attempt(() => placeSections({ ...layoutOf(app, root, doc), grading: null }));
   // A microtask runs after every other render hook and before the browser paints.
-  queueMicrotask(() => {
-    try { layOut(app, root, doc, compact); }
-    catch (err) { reportError(`light config | failed to lay out the light sheet`, err); }
-  });
+  queueMicrotask(() => attempt(() => layOut(app, root, doc)));
 }
 
 // debugDrag arms a one-shot report of the next dragged light preview's display tree.
@@ -201,21 +206,19 @@ function init() {
   kit.installStyles();
   follow.useMenu(kit.menu);
   installGoboPreview({ rows: goboPanelRows, defaultOf: (doc, name, el) => (name ? fieldMenu.defaultFor(doc, name, el) : null) });
-  replaceCorePreview();
+  registerLightSheet();
   snapLights();
   onLightEvent("refreshAmbientLight", "lightConfig.drag", onRefreshForDrag);
-  onLightEvent("refreshAmbientLight", "lightConfig.radius", followRadius);
   if (isRunning("softShadows")) installTokenSheet();
   if (isRunning("volumes")) installVolumesTab();
   Hooks.on("renderAmbientLightConfig", onRender);
-  Hooks.on("closeAmbientLightConfig", onSheetClose);
-  onLightEvent("updateAmbientLight", "lightConfig.saved", onLightUpdate, { everyScene: true });
   Hooks.on("renderSettingsConfig", groupSettings);
 }
 
 export const feature = defineFeature({
   id: "lightConfig",
   init,
+  ready: preferLightSheet,
   api: {
     debugDrag,
     presets: { builtins: presets.BUILTINS, list: () => presets.userPresets({ fresh: true }), capture: presets.capture, apply: (doc, preset) => presets.applyPreset(doc?.document ?? doc, preset, { convert: convertLight }) },

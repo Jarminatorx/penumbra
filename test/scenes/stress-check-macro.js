@@ -102,6 +102,6 @@
 
   return guided.api.build({
     test, scenes: [stress],
-    report: { modules: ["penumbra", "wall-profile"], settings: [...FEATURES.map(key => `penumbra.${key}.enabled`), "penumbra.general.quality", "wall-profile.advancedLighting"], calls: ["penumbra:status"] }
+    report: { modules: ["penumbra", "wall-profile"], settings: [...FEATURES.map(key => `penumbra.${key}.enabled`), "penumbra.general.quality"], calls: ["penumbra:status"] }
   });
 })();

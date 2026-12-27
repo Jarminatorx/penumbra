@@ -27,27 +27,49 @@ test('a sliding token works out its sight in some frames, and where it stops', a
     const token = canvas.tokens.placeables[0], ticker = canvas.app.ticker;
     token.control();
     await new Promise((resolve) => setTimeout(resolve, 500));
-    const real = token.initializeVisionSource;
-    let sights = 0, ms = 0, updates = 0;
+    const real = token.initializeVisionSource, sources = token.initializeSources, update = token._onAnimationUpdate;
+    let sights = 0, ms = 0, updates = 0, inUpdate = false, call = null;
+    const calls = [];
     token.initializeVisionSource = function (...args) {
       const start = performance.now();
+      if (call) call.sightAt = start;
       try { return real.apply(this, args); } finally { sights++; ms += performance.now() - start; }
     };
-    const update = token._onAnimationUpdate;
-    token._onAnimationUpdate = function (...args) { updates++; return update.apply(this, args); };
+    token.initializeSources = function (...args) {
+      if (inUpdate) calls.push(call = { askedAt: performance.now(), sightAt: null });
+      try { return sources.apply(this, args); } finally { call = null; }
+    };
+    token._onAnimationUpdate = function (changed, ...args) { if ('x' in changed) updates++; inUpdate = true; try { return update.call(this, changed, ...args); } finally { inUpdate = false; } };
+    // Headless Chromium draws this scene at 5 frames a second, too slow for any frame to be held; undrawn frames come fast enough.
+    const { renderer } = canvas.app;
+    renderer.render = () => {};
     await token.document.update({ x: 2500 });
     await token.movementAnimationPromise;
     const during = sights;
     await new Promise((resolve) => { let frames = 0; const wait = () => { if (++frames === 3) { ticker.remove(wait); resolve(); } }; ticker.add(wait); });
-    delete token.initializeVisionSource;
-    delete token._onAnimationUpdate;
+    delete renderer.render;
+    for (const name of ['initializeVisionSource', 'initializeSources', '_onAnimationUpdate']) delete token[name];
+    // The module reads its clock between askedAt and sightAt, so each wait below errs on the side the pace allows.
+    const heldFor = [], apart = [];
+    let last = null;
+    for (const { askedAt, sightAt } of calls) {
+      if (sightAt === null) { heldFor.push(last ? askedAt - last.sightAt : Infinity); continue; }
+      if (last) apart.push(sightAt - last.askedAt);
+      last = { askedAt, sightAt };
+    }
     const centre = token.document.getCenterPoint(), failures = game.modules.get('penumbra').api.status().failures;
-    return { updates, during, after: sights - during, msEach: ms / sights, seenFrom: { x: token.vision.x, y: token.vision.y }, centre: { x: centre.x, y: centre.y }, failures };
+    return {
+      updates, asked: calls.length, during, held: heldFor.length, after: sights - during, msEach: ms / sights,
+      longestHeld: heldFor.length ? Math.max(...heldFor) : 0, closest: apart.length ? Math.min(...apart) : null,
+      seenFrom: { x: token.vision.x, y: token.vision.y }, centre: { x: centre.x, y: centre.y }, failures
+    };
   });
   console.log(`sight pace: ${JSON.stringify(slide)}`);
   expect(slide.seenFrom.x).toBeCloseTo(slide.centre.x, 0);
   expect(slide.seenFrom.y).toBeCloseTo(slide.centre.y, 0);
-  expect(slide.during).toBeGreaterThan(5);
-  expect(slide.during).toBeLessThanOrEqual(slide.updates);
+  expect(slide.asked, 'every frame that moves the token asks for its sight').toBe(slide.updates);
+  expect(slide.during, 'the sight is worked out on the way').toBeGreaterThan(1);
+  expect(slide.longestHeld, 'a frame goes without only within 30 ms of the last sight').toBeLessThan(30);
+  expect(slide.closest, 'two sights are at least 30 ms apart').toBeGreaterThanOrEqual(30);
   expect(slide.failures).toEqual([]);
 });

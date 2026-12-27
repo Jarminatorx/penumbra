@@ -6,7 +6,7 @@ import { pxPerUnit, gridSize } from "../../host/scene/canvas.js";
 import { documentOf, lightType } from "../../host/scene/lights.js";
 import { quality } from "../../host/settings/quality.js";
 import { errorOnce } from "../../core/report.js";
-import { rebuildLights } from "../../host/scene/light-events.js";
+import { isWindowSave, rebuildLights } from "../../host/scene/light-events.js";
 
 const MOTION_TYPES = ["search", "scan", "pendulum", "breathe"];
 const MOTION_DEFAULTS = FLAGS.motion.defaults;
@@ -168,8 +168,8 @@ function init(host) {
   // Foundry draws or removes the light's placeable after the hook: the lights are counted in the next frame.
   const recount = () => host.nextFrame("motion.recount", update);
   host.onLightEvent("createAmbientLight", "motion.lights", recount);
-  // The light sheet saves as its sliders drag (penumbraSheet); those saves are the GM editing.
-  host.onLightEvent("updateAmbientLight", "motion.lights", (doc, changes, options) => { recount(); if (!options?.penumbraSheet) watchStorm(doc); });
+  // The saves of an open light window are the GM editing.
+  host.onLightEvent("updateAmbientLight", "motion.lights", (doc, changes, options) => { recount(); if (!isWindowSave(options)) watchStorm(doc); });
   host.onLightEvent("deleteAmbientLight", "motion.lights", recount);
 }
 

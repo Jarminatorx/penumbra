@@ -20,7 +20,6 @@ import { feature as elevated } from "./light/types/point/elevated.js";
 import { feature as brightnessOff } from "./light/look/brightness-off.js";
 import { feature as motion } from "./light/animate/motion.js";
 import { feature as live } from "./light/animate/live.js";
-import { feature as liveColors } from "./ui/live-colors.js";
 import { feature as follow } from "./light/animate/follow.js";
 import { feature as sightPace } from "./host/frame/sight-pace.js";
 import { feature as gobo } from "./light/gobo/index.js";
@@ -31,7 +30,10 @@ import { feature as perf } from "./ui/settings/perf-panel.js";
 import { feature as lightConfig } from "./ui/light-sheet/index.js";
 import { feature as sceneConfig } from "./ui/scene-config.js";
 import { feature as migration } from "./host/settings/migration.js";
+import { offerLightWindow } from "./ui/light-sheet/sheet.js";
 import { start } from "./host/lifecycle/start.js";
+
+offerLightWindow();
 
 start([
   general,
@@ -53,7 +55,6 @@ start([
   brightnessOff,
   motion,
   live,
-  liveColors,
   follow,
   sightPace,
   gobo,

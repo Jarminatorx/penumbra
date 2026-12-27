@@ -170,7 +170,7 @@ test('a move from the sheet or a new elevation keeps the link at the new offset,
     await light.update({ elevation: light.elevation + 3 });
     await e2e.wait(900);
     const raised = { flag: api.follow.of(light), menu: e2e.menu() };
-    await light.update({ x: 450, y: 350 }, { penumbraSheet: true });
+    await light.update({ x: 450, y: 350 }, { panelSession: 'e2e' });
     await e2e.wait(900);
     return { dz, raised, sheet: { flag: api.follow.of(light), menu: e2e.menu(), at: e2e.at() } };
   });

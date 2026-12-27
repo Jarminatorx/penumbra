@@ -21,7 +21,7 @@ export function buildSheetSection(doc, ui) {
     ui.row(L("Dim"), L("DimHint"), ui.checkbox(name("dim"), f.dim), { cls: "pn-bounce-dim" }),
     ui.row(L("Strength"), L("StrengthHint"), ui.range(name("strength"), ownVal("strength"), { min: 0, max: 1, step: 0.01, placeholder: look.strength }), { cls: "pn-bounce-look" }),
     ui.row(L("Spread"), L("SpreadHint"), ui.range(name("spread"), ownVal("spread"), { min: 0, max: 1, step: 0.01, placeholder: look.spread ?? DEFAULT_SPREAD }), { cls: "pn-bounce-look" })
-  ].join("")), { icon: "fa-solid fa-sun", cls: "pn-bounce" });
+  ].join("")), { cls: "pn-bounce" });
   const mode = fieldset.querySelector(`[name="${name("mode")}"]`);
   const sync = () => {
     const on = mode.value === "on" || (mode.value === "default" && typeBounces(lightType));

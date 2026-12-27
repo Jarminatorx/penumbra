@@ -24,7 +24,7 @@ export function buildSheetSection(doc, ui) {
     ui.row(size.label, size.hint, ui.range(flagField(FLAGS.shadows, sizeKey), val(sizeVal), { min: 0, max: size.max, step: size.step, unit: size.unit, placeholder: size.placeholder, free: true }), { cls: "pn-needs-on" }),
     ui.row(L("Tint"), L("TintHint"), ui.colour(flagField(FLAGS.shadows, "tint"), tintOf(f.tint), { placeholder: L("TintNone") }), { cls: "pn-tint-row" }),
     ui.row(L("TintDim"), L("TintDimHint"), ui.checkbox(flagField(FLAGS.shadows, "tintDim"), f.tintDim === true), { cls: "pn-tint-dim-row" })
-  ].join("")) + ui.note(L("ConeNote"), { icon: "fa-solid fa-circle-info", cls: "pn-cone-note", hidden: true }), { icon: "fa-solid fa-circle-half-stroke", cls: "pn-soft-shadows" });
+  ].join("")) + ui.note(L("ConeNote"), { icon: "fa-solid fa-circle-info", cls: "pn-cone-note", hidden: true }), { cls: "pn-soft-shadows" });
 
   const mode = fieldset.querySelector("select");
   const sync = () => {

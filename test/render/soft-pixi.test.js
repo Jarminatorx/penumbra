@@ -106,8 +106,9 @@ class EffectsCanvasGroup {
 }
 class AmbientLight { constructor() { this.field = { cleared: 0, clear() { this.cleared++; } }; } _refreshField() { this.fieldPoints = this.lightSource?.shape?.points?.length; } _onDragLeftMove() {} _onDragLeftDrop() {} }
 class LightingLayer { getSnappedPoint(point) { return point; } }
-class AmbientLightConfig { _initializePreview() {} _createPreview() {} _previewChanges() {} _resetPreview() {} _destroyPreview() {} }
-window.foundry = { canvas: { sources: { PointLightSource }, groups: { EffectsCanvasGroup, CanvasVisibility: class { refreshVisibility() {} refresh() {} } }, placeables: { AmbientLight }, layers: { LightingLayer } }, applications: { sheets: { AmbientLightConfig } }, utils: { hasProperty: () => false } };
+class AmbientLightConfig {}
+window.CONFIG = { ...window.CONFIG, AmbientLight: { documentClass: class {} } };
+window.foundry = { canvas: { sources: { PointLightSource }, groups: { EffectsCanvasGroup, CanvasVisibility: class { refreshVisibility() {} refresh() {} } }, placeables: { AmbientLight }, layers: { LightingLayer } }, applications: { sheets: { AmbientLightConfig }, apps: { DocumentSheetConfig: { registerSheet() {} } } }, utils: { hasProperty: () => false } };
 const app = new PIXI.Application({ width: 64, height: 64, antialias: false });
 window.canvas = {
   app, ready: true, dimensions: { size: 100, distance: 5, rect: new PIXI.Rectangle(-600, -600, 1200, 1400) }, interface: new PIXI.Container(),

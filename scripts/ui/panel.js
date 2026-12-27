@@ -7,7 +7,6 @@ export const kit = createKit({
   storeKey: `${MODULE_ID}.lightConfig.collapsed`,
   i18n: {
     get menuHint() { return game.i18n.localize("PENUMBRA.FieldMenu.Hint"); },
-    get menuError() { return game.i18n.localize("PENUMBRA.FieldMenu.Error"); },
-    defaultChoice: value => game.i18n.format("PENUMBRA.Panel.DefaultChoice", { value })
+    get menuError() { return game.i18n.localize("PENUMBRA.FieldMenu.Error"); }
   }
 });

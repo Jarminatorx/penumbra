@@ -5,7 +5,7 @@ import * as directional from "../../light/types/directional/create.js";
 import { makeOrdinary, makeSpotlight } from "../../light/types/spot/create.js";
 import { kit } from "../panel.js";
 import { buildRow as buildPresetRow } from "./preset-row.js";
-import { rebase } from "./session.js";
+import { act } from "./session.js";
 import { setVisualized, visualized } from "../../light/marker/visualize.js";
 
 const { escapeAttr } = kit;
@@ -35,7 +35,7 @@ export function buildTypeSection(app, doc, sheetType) {
   const viz = `<button type="button" class="pn-visualize${on ? " pn-active" : ""}" aria-pressed="${on}" data-tooltip="${escapeAttr(L("VisualizeHint"))}"><i class="fa-solid fa-draw-polygon"></i>${L("Visualize")}</button>`;
   fieldset.innerHTML = `<div class="pn-type-row"><span class="pn-type-label">${L("Type")}</span>${seg}${viz}</div>`;
   const available = k => k === "point" || (k === "spot" && isRunning("spot")) || (k === "directional" && isRunning("directional"));
-  fieldset.append(buildPresetRow(doc, { convert: convertLight, available, rerender: () => { rebase(app); app.render(); } }));
+  fieldset.append(buildPresetRow(doc, { convert: convertLight, available, act: action => act(app, action), rerender: () => { app.render(); } }));
   fieldset.querySelector(".pn-visualize").addEventListener("click", ev => {
     ev.preventDefault();
     const b = ev.currentTarget;
@@ -50,9 +50,7 @@ export function buildTypeSection(app, doc, sheetType) {
     ev.preventDefault();
     for (const b of fieldset.querySelectorAll("button")) b.disabled = true;
     try {
-      await convertLight(doc, button.dataset.pnLightType);
-      rebase(app);
-      app.render();
+      await act(app, () => convertLight(doc, button.dataset.pnLightType));
     } catch (err) {
       reportError(`light config | failed to change the light's type`, err);
       ui.notifications.error(game.i18n.localize("PENUMBRA.LightConfig.TypeError"));

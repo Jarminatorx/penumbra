@@ -6,7 +6,8 @@ import { OWN_ONLY, defaultLook, hasLook, lookOnly, saveWorldLook, sceneLookOf, s
 import { sheetOpened } from "../../effects/volumes/sheets.js";
 import { scheduleSync } from "../../effects/volumes/sync.js";
 import { kit } from "../panel.js";
-import { animationTab, ensureTab } from "../light-sheet/tab-nav.js";
+import { hasOwnTab, windowOf } from "../light-sheet/sheet.js";
+import { ownTab } from "../light-sheet/tab-nav.js";
 import { reportError } from "../../core/report.js";
 
 const L = key => game.i18n.localize(`PENUMBRA.Volumes.${key}`);
@@ -31,14 +32,9 @@ const slider = (path, value, [min, max], step = 0.05) =>
 const LIMITS = FLAGS.volumes.limits;
 const STEPS = { "mist.scale": 0.01 };
 
-function buildTab(doc, group) {
+function drawTab(section, doc, lightType) {
   const v = volumeOf(doc);
-  const lightType = typeInForce(doc);
   const units = canvas.scene?.grid?.units || "";
-  const section = document.createElement("section");
-  section.className = "tab pv-tab";
-  section.dataset.group = group;
-  section.dataset.tab = TAB_ID;
   section.dataset.pvFor = doc.id ?? "";
   section.dataset.pvLightType = lightType;
   const directional = lightType === "directional", cls = directional ? "pv-ignored" : "";
@@ -62,7 +58,6 @@ function buildTab(doc, group) {
     ${elementRows("rays", v, lightType)}
     ${elementRows("motes", v, lightType)}
     ${elementRows("mist", v, lightType)}</div>`;
-  return section;
 }
 
 // Core's <color-picker> updates its own value on release, so its text box is read while it changes.
@@ -156,14 +151,13 @@ export function buildSceneSection(scene) {
 }
 
 // A light with no look of its own starts from the defaults its tab shows, so they become its look.
-function adoptShownLook(section, doc) {
+function adoptShownLook(app, section) {
   const look = lookOnly(readTab(section, { all: true }));
-  const changes = Object.fromEntries(Object.entries(foundry.utils.flattenObject(look)).map(([key, value]) => [field(key), value]));
-  doc.update(changes, { render: false, penumbraSheet: true }).catch(err => reportError(`volumes | couldn't give the light the look its tab shows`, err));
+  windowOf(app)?.session.setMany(Object.fromEntries(Object.entries(foundry.utils.flattenObject(look)).map(([key, value]) => [field(key), value])));
 }
 
-// The light sheet's live session (light-sheet/session.js) carries each edit to the light.
-function wireTab(section, doc) {
+// The window's live session carries each edit to the light.
+function wireTab(app, section, doc) {
   const useDefaults = section.querySelector(`[name="${field("useDefaults")}"]`);
   if (useDefaults) {
     lockLook(section, useDefaults.checked);
@@ -175,7 +169,7 @@ function wireTab(section, doc) {
         const stored = storedVolume(doc);
         const own = section._pvOwn ?? (hasLook(stored) ? normalizeVolume(stored, true) : null);
         if (own) fillTab(section, own);
-        else adoptShownLook(section, doc);
+        else adoptShownLook(app, section);
       }
       lockLook(section, useDefaults.checked);
     }, true);   // before sync (below) reads the tab
@@ -187,42 +181,36 @@ function wireTab(section, doc) {
     const live = readTab(section);
     for (const b of section.querySelectorAll(".pv-body")) kit.dim(b, "enabled", !live.enabled);
   };
-  section.addEventListener("input", sync);
-  section.addEventListener("change", sync);
+  // On the drawn rows: the section around them may outlive a change of type.
+  for (const type of ["input", "change"]) section.firstElementChild.addEventListener(type, sync);
   for (const b of section.querySelectorAll(".pv-body")) kit.dim(b, "enabled", !volumeOf(doc).enabled);
 }
 
-// The section sits outside the sheet's parts, so partial re-renders keep it; ensureTab re-adds the nav entry.
+// A sheet without tabs takes the section at the end of its form.
+function looseSection(root) {
+  const present = root.querySelector(".pv-tab");
+  if (present) return present;
+  const section = document.createElement("section"), form = root.querySelector("form") ?? root;
+  section.className = "pv-tab";
+  const footer = form.querySelector(".form-footer, footer");
+  if (footer) footer.before(section); else form.append(section);
+  return section;
+}
+
 function onRenderLightConfig(app, html) {
   const doc = app.document ?? app.object;
   const root = html instanceof HTMLElement ? html : html?.[0];
   if (!doc || !root) return;
-  const lightType = typeInForce(doc);
-  if (lightType === "target" || !game.user?.isGM) {
-    root.querySelectorAll(".pv-tab, [data-tab='volumes']").forEach(el => el.remove());
-    return;
-  }
-  const anim = animationTab(root);
-  const { section: animSection, nav: animNav, group } = anim;
-
-  let section = root.querySelector(".pv-tab");
-  // Rows differ per light type, so a changed type rebuilds the tab.
-  if (section && (section.dataset.pvFor !== (doc.id ?? "") || section.dataset.pvLightType !== lightType)) { section.remove(); section = null; }
-  if (!section) {
-    section = buildTab(doc, group);
+  const tab = ownTab(app, root, TAB_ID);
+  if (!hasOwnTab(TAB_ID, doc)) return;
+  const section = tab ?? looseSection(root), lightType = typeInForce(doc);
+  // Rows differ per light type, so a changed type draws them again.
+  if (section.dataset.pvFor !== (doc.id ?? "") || section.dataset.pvLightType !== lightType) {
+    drawTab(section, doc, lightType);
     rows.finish(app, section.firstElementChild);
-    wireTab(section, doc);
-    if (animSection && animNav) animSection.after(section);
-    else {
-      // A sheet without tabs takes the section at the end of its form.
-      section.classList.remove("tab");
-      const form = root.querySelector("form") ?? root;
-      const footer = form.querySelector(".form-footer, footer");
-      if (footer) footer.before(section); else form.appendChild(section);
-    }
+    wireTab(app, section, doc);
   }
   if (doc.id) sheetOpened(doc.id, () => section.isConnected);
-  ensureTab(app, root, anim, { tab: TAB_ID, section, cls: "pv-nav", icon: "fa-solid fa-smog", label: L("Tab") });
 }
 
 export function installVolumesTab() {

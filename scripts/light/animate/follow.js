@@ -2,6 +2,7 @@ import { FLAGS, hundredths, within } from "../../core/flag-schema.js";
 import { defineFeature } from "../../host/lifecycle/feature.js";
 import { flagField, readFlag } from "../../host/scene/flags.js";
 import { errorOnce, reportError } from "../../core/report.js";
+import { isWindowSave } from "../../host/scene/light-events.js";
 import { markInteracting } from "../../host/frame/interaction.js";
 import { documentOf, lightType } from "../../host/scene/lights.js";
 import { tokenHeight } from "../../host/walls/heights.js";
@@ -364,7 +365,7 @@ function settleMove(doc, byHand) {
 function onLightMoved(doc, changes, options, userId) {
   if (isOwnWrite(options) || !isThisGM(userId)) return;
   if (!hasAny(changes, ["x", "y", "elevation"]) || !followOf(doc)) return;
-  const byHand = hasAny(changes, ["x", "y"]) && !options.penumbraSheet;
+  const byHand = hasAny(changes, ["x", "y"]) && !isWindowSave(options);
   clearTimeout(offsetTimers.get(doc.id));
   if (byHand) holdForMenu(doc);
   offsetTimers.set(doc.id, setTimeout(() => { offsetTimers.delete(doc.id); settleMove(doc, byHand); }, OFFSET_WAIT_MS));

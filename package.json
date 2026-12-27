@@ -1,6 +1,6 @@
 {
   "name": "penumbra",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "description": "Penumbra (Foundry VTT module): the panel kit, and test dependencies",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,7 @@
   "type": "module",
   "private": true,
   "dependencies": {
-    "panel-kit": "github:rune-goblin/panel-kit#3.0.0"
+    "panel-kit": "github:rune-goblin/panel-kit#4.0.2"
   },
   "devDependencies": {
     "@foundryvtt/foundryvtt-cli": "^3.0.5",
@@ -20,7 +20,7 @@
     "clipper-lib": "^6.4.2",
     "earcut": "^2.2.4",
     "eslint-scope": "^9.1.3",
-    "foundry-test": "github:rune-goblin/foundry-test#0.12.3",
+    "foundry-test": "github:rune-goblin/foundry-test#0.14.0",
     "pixi.js": "^7.4.2",
     "vite": "^8.4.4",
     "vitest": "^4.1.12"

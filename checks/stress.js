@@ -158,11 +158,9 @@ async function select() {
     [`${id}.lights`, `${what}, lights rebuilt`, lights.count, ""], [`${id}.ms`, "  time on lights", lights.ms, "ms"],
     [`${id}.sight`, "  time on its sight", sights.ms, "ms"], [`${id}.worst`, "  longest frame wait", worst, "ms"]
   ];
-  // Wall Profile's rule: with Advanced Lighting on, no light's shape follows the height of the token you look through.
-  const follow = game.modules.get("wall-profile")?.active && !game.settings.get("wall-profile", "advancedLighting") ? canvas.lighting.placeables.length : 0;
   return {
     rows: [...rows("select", "Selected", picked), ...rows("raise", "Raised", raised)],
-    checks: [[`Selecting rebuilds ${follow} lights at most`, picked.lights.count <= follow], [`Raising rebuilds ${follow} lights at most`, raised.lights.count <= follow]]
+    checks: [["Selecting rebuilds 0 lights at most", picked.lights.count === 0], ["Raising rebuilds 0 lights at most", raised.lights.count === 0]]
   };
 }
 

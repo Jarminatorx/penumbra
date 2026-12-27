@@ -95029,8 +95029,7 @@
             "penumbra.spot.enabled",
             "penumbra.directional.enabled",
             "penumbra.bounce.enabled",
-            "penumbra.general.quality",
-            "wall-profile.advancedLighting"
+            "penumbra.general.quality"
           ],
           "calls": [
             "penumbra:status"

@@ -185,7 +185,7 @@
       {
         title: "Note 11. A dimmed lamp's air dims with it", conditions: "Two lamps have the same mist and rays, with a wall between them, and the right one is dimmed to Brightness 0.15. You look through the Player POV token, which stands in line with the wall and has no darkvision.",
         expect: "The mist and rays round the right lamp are much fainter than those round the left one.",
-        pass: `The right lamp's air is fainter, as its pool of light is. ${right}`,
+        pass: `The right lamp's air is fainter, as the light in its radius is. ${right}`,
         fail: "Both lamps have air of the same strength (what Penumbra did before step 10), or you would have the air ignore the lamp's Brightness.",
         setup: [...features(), AT_AIR], press: flip("Turn the air off", airIn(false), "Turn the air on", airIn(true))
       }

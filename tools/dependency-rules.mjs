@@ -12,7 +12,7 @@ const RULES = {
   coreGlobals: '3. core/ references no host global.',
   rawFlags: '4. Raw flags[MODULE_ID] access appears only in host/scene/flags.js.',
   wraps: '5. libWrapper and direct prototype assignment appear only in host/lifecycle/wrap.js.',
-  panelKit: "6. The panel kit's components are imported only under ui/, and its foundry/ only under host/. Its lib/ is pure.",
+  panelKit: "6. The panel kit's components and its window host are imported only under ui/, and its foundry/ only under host/. Its lib/ is pure.",
   wallProfile: "7. Wall Profile's id appears only in host/walls/heights.js.",
   cycles: '8. No import cycles.',
   tickers: '9. A ticker is reached only in host/frame/schedule.js.',
@@ -188,7 +188,7 @@ function crossesParts(from, to) {
   return Boolean(part && other) && part.group === other.group && part.name !== other.name;
 }
 
-const KIT_HOMES = { components: 'ui', foundry: 'host' };
+const KIT_HOMES = { components: 'ui', host: 'ui', foundry: 'host' };
 function mayImportKit(layer, path) {
   const folder = path.split('/')[0];
   return folder === 'lib' || KIT_HOMES[folder] === layer;

@@ -1,5 +1,5 @@
-// Open light sheets by light id. A light with an open sheet is checked every frame: the sheet's live session
-// (ui/light-sheet/session.js) changes the light with no hook while a field moves.
+// Open light sheets by light id. A light with an open sheet is checked every frame: the window's live
+// session changes the light with no hook while a field moves.
 const open = new Map();
 
 export function sheetOpened(id, isOnPage) {

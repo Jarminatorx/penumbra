@@ -52,8 +52,7 @@ async function applyChosen(row, doc, opts) {
   const busy = on => { for (const el of row.querySelectorAll("select, button")) el.disabled = on; };
   busy(true);
   try {
-    await applyPreset(doc, preset, opts);
-    opts.rerender();
+    await opts.act(() => applyPreset(doc, preset, opts));
   } catch (err) {
     reportError(`presets | couldn't apply ${preset.name}`, err);
     ui.notifications.error(L("ApplyError"));
@@ -63,20 +62,19 @@ async function applyChosen(row, doc, opts) {
 
 const suggestedName = doc => readFlag(doc, FLAGS.preset) ?? doc.name ?? "";
 
-async function saveAs(doc, name, rerender) {
+async function saveAs(doc, name, act) {
   try {
     await storePresets([capture(doc, name)]);
-    await doc.update({ [flagField(FLAGS.preset)]: name });
+    await act(() => doc.update({ [flagField(FLAGS.preset)]: name }));
     ui.notifications.info(F("Saved", { name }));
-    rerender();
   } catch (err) { reportError(`presets | save failed`, err); ui.notifications.error(L("SaveError")); }
 }
 
-async function onSave(doc, rerender) {
+async function onSave(doc, act) {
   const name = await askName(suggestedName(doc));
   if (!name) return;
   if (isBuiltin(name)) { ui.notifications.warn(L("BuiltinName")); return; }
-  await saveAs(doc, name, rerender);
+  await saveAs(doc, name, act);
 }
 
 async function onDelete(select, rerender) {
@@ -128,7 +126,7 @@ function rowHtml(doc) {
     ${btn("pn-preset-save", "fa-solid fa-floppy-disk", "SaveHint")}${btn("pn-preset-delete", "fa-solid fa-trash", "DeleteHint")}${btn("pn-preset-import", "fa-solid fa-file-import", "ImportHint")}${btn("pn-preset-export", "fa-solid fa-file-export", "ExportHint")}`;
 }
 
-// opts: { convert, available(lightType), rerender() } from the light sheet.
+// opts: { convert, available(lightType), act(action), rerender() } from the light sheet.
 export function buildRow(doc, opts) {
   const row = document.createElement("div");
   row.className = "pn-preset-row";
@@ -142,7 +140,7 @@ export function buildRow(doc, opts) {
     return applyChosen(row, doc, opts);
   });
   select.addEventListener("input", ev => ev.stopPropagation());
-  on(".pn-preset-save", () => onSave(doc, opts.rerender));
+  on(".pn-preset-save", () => onSave(doc, opts.act));
   on(".pn-preset-delete", () => onDelete(select, opts.rerender));
   on(".pn-preset-export", onExport);
   on(".pn-preset-import", () => onImport(opts.rerender));

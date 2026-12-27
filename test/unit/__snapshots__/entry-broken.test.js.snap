@@ -33,7 +33,6 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   "closeAmbientLightConfig": [
     "effects/soft-shadows/index.js",
     "effects/volumes/index.js",
-    "ui/light-sheet/index.js",
   ],
   "closeSceneConfig": [
     "ui/scene-config.js",
@@ -94,9 +93,6 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   ],
   "penumbraLive": [
     "effects/volumes/index.js",
-  ],
-  "penumbraLiveColors": [
-    "ui/live-colors.js",
   ],
   "penumbraQuality": [
     "effects/soft-shadows/index.js",
@@ -236,7 +232,6 @@ exports[`settings and hooks > the subscribers that hear of a change in a scene o
   "deleteAmbientLight: spot.target",
   "updateAmbientLight: live.saved",
   "updateAmbientLight: follow.moved",
-  "updateAmbientLight: lightConfig.saved",
   "updateToken: follow.token",
   "deleteToken: follow.unlink",
 ]
@@ -302,7 +297,6 @@ exports[`settings and hooks > the subscribers to each light, token and wall chan
     "lightIcons.place",
     "goboPreview.handle",
     "lightConfig.drag",
-    "lightConfig.radius",
   ],
   "refreshToken": [
     "softShadows.revealEyes",
@@ -318,7 +312,6 @@ exports[`settings and hooks > the subscribers to each light, token and wall chan
     "live.saved",
     "follow.moved",
     "gobo.settings",
-    "lightConfig.saved",
   ],
   "updateToken": [
     "softShadows.settings",

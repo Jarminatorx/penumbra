@@ -18,7 +18,7 @@ export function buildSheetSection(doc, ui) {
     ui.row(L("Orbit"), L("OrbitHint"), ui.select(name("orbit"), f.orbit, [["off", L("OrbitOff")], ["realtime", L("OrbitRealtime")], ["worldtime", L("OrbitWorldtime")]])),
     ui.row(L("Speed"), L("SpeedHint"), ui.number(name("speed"), f.speed, { step: 0.1, unit: L("SpeedUnit") }), { types: "realtime" }),
     ui.row(L("DayLength"), L("DayLengthHint"), ui.number(name("dayLength"), f.dayLength, { min: 0.01, step: 0.01, unit: L("DayLengthUnit") }), { types: "worldtime" })
-  ].join("")), { icon: "penumbra-icon penumbra-icon-directional", cls: "pn-directional" });
+  ].join("")), { cls: "pn-directional" });
   kit.followSelect(fieldset, fieldset, `[name="${name("orbit")}"]`);
   return fieldset;
 }

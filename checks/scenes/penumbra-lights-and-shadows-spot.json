@@ -127,8 +127,8 @@
             "title": "A round lamp with Spot off",
             "conditions": "The Spot feature is off for the world, so Foundry draws the spotlight as a round lamp.",
             "expect": "The floor to the left of “Light” is lit pink.",
-            "pass": "It is pink: the light is a round pool with “Light” at its centre.",
-            "fail": "It is still black, or the pool is not centred on “Light”.",
+            "pass": "It is pink: the light radius is centred on “Light”.",
+            "fail": "It is still black, or the light radius is not centred on “Light”.",
             "setup": [
               {
                 "do": "setting",
@@ -250,7 +250,7 @@
             "you": "Look, then press Turn the spotlight on to compare.",
             "expect": "The floor round “Target” is black.",
             "pass": "It is black.",
-            "fail": "A dim pool of light lies round “Target”.",
+            "fail": "A dim light radius lies round “Target”.",
             "setup": [
               {
                 "do": "setting",

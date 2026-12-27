@@ -22,8 +22,8 @@ export function schedulePreviewRefresh() {
 
 // Per-light override on Ambient Lights and Tokens: flags.penumbra.shadows = { mode: "default" | "on" | "off", bulb, size, tint, tintDim }.
 
-// Unsaved values from an open Token sheet, by document uuid. The Ambient Light sheet changes its light itself
-// (ui/light-sheet/session.js).
+// Unsaved values from an open Token sheet, by document uuid. The Ambient Light window changes its light itself
+// (the panel kit's session).
 const sheetPreview = new Map();
 
 export function previewSheet(doc, values) {

@@ -31,7 +31,7 @@ function placementFields(g, lightType) {
     { key: "tile", options: tileModes(g, lightType), default: defaultTile(lightType) },
     { key: "scale", pair: ["scaleX", "scaleY"], step: 0.05, default: scale, link: true },
     { key: "offset", pair: ["offsetX", "offsetY"], step: 0.05, default: 0 },
-    { key: "rotation", min: -180, max: 180, step: 1, unit: "°", default: 0 }
+    { key: "rotation", dial: true, min: -180, max: 180, step: 1, unit: "°", default: 0 }
   ];
 }
 
@@ -72,7 +72,7 @@ export function buildSheetSection(doc, ui, lightType) {
   const point = lightType === "point";
   const rows = goboRows(ui, lightType, readFlag(doc, FLAGS.gobo));
   const card = game.user?.isGM && previewApi() ? ui.sub("pn:gobo:place", L("Placement"), previewApi().cardHtml({ side: rows.place, sideGrid: true }), { grid: false, cls: "pn-gobo-place" }) : ui.grid(rows.place);
-  const fieldset = ui.section("pn:gobo", L("Section"), rows.imageSub + card + rows.motion, { icon: "fas fa-shapes", cls: "pn-gobo" });
+  const fieldset = ui.section("pn:gobo", L("Section"), rows.imageSub + card + rows.motion, { cls: "pn-gobo" });
   const image = fieldset.querySelector(`[name="${name("image")}"]`);
   const path = fieldset.querySelector(`[name="${name("path")}"]`);
   const projection = fieldset.querySelector(`[name="${name("projection")}"]`);
@@ -108,10 +108,10 @@ export function buildSheetSection(doc, ui, lightType) {
 
 // A lamp's Projection decides whether Tile lists Off. An Off the field held shows as the Repeat an Omni lamp draws.
 function offerOff(tile, offered, word) {
-  const off = tile.querySelector('option[value="off"]');
-  if (offered && !off) tile.options[0].after(new Option(word, "off"));
+  const off = tile.querySelector('option[value="off"], option[data-stands-for="off"]');
+  if (offered && !off) tile.prepend(new Option(word, "off"));
   if (offered || !off) return;
-  if (tile.value === "off") tile.value = "repeat";
+  if (tile.value === "off") kit.showValue(tile, "repeat");
   off.remove();
 }
 

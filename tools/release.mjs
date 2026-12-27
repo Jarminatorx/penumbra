@@ -8,8 +8,16 @@ import { fileURLToPath } from 'node:url';
 import { compileScenes } from '../checks/compile.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const SHIPPED = ['module.json', 'LICENSE', 'README.md', 'CHANGELOG.md', 'NOTES.md', 'scripts', 'styles', 'icons', 'lang', 'node_modules/panel-kit', 'checks/index.js', 'checks/open-tests.js', 'checks/stress.js', 'checks/panel'];
+const PANEL_KIT = 'node_modules/panel-kit';
+const SHIPPED = ['module.json', 'LICENSE', 'README.md', 'CHANGELOG.md', 'NOTES.md', 'scripts', 'styles', 'templates', 'icons', 'lang', 'checks/index.js', 'checks/open-tests.js', 'checks/stress.js', 'checks/panel'];
 const TEST_SCENES = 'packs/check-scenes';
+
+// A kit linked from the sibling folder is its whole repo, so only what its package publishes ships.
+function kitFiles() {
+  const manifest = resolve(ROOT, PANEL_KIT, 'package.json');
+  if (!existsSync(manifest)) throw new Error('Missing from the repo: the panel kit (run npm install)');
+  return [...JSON.parse(readFileSync(manifest, 'utf8')).files, 'LICENSE'].map((path) => `${PANEL_KIT}/${path}`);
+}
 
 export function forbidden(entry) {
   if (entry.startsWith('test/') || entry === 'package.json' || entry === 'package-lock.json') return true;
@@ -30,11 +38,12 @@ async function zipTestScenes(out) {
 async function main() {
   const { id, version } = JSON.parse(readFileSync(resolve(ROOT, 'module.json'), 'utf8'));
   const out = resolve(process.argv[2] ?? resolve(ROOT, '..', `${id}-${version}.zip`));
-  const missing = SHIPPED.filter((p) => !existsSync(resolve(ROOT, p)));
-  if (missing.length) throw new Error(`Missing from the repo: ${missing.join(', ')} (run npm install for the panel kit)`);
+  const shipped = [...SHIPPED, ...kitFiles()];
+  const missing = shipped.filter((p) => !existsSync(resolve(ROOT, p)));
+  if (missing.length) throw new Error(`Missing from the repo: ${missing.join(', ')}`);
 
   rmSync(out, { force: true });
-  execFileSync('zip', ['-qr', out, ...SHIPPED, '-x', '*.DS_Store'], { cwd: ROOT, stdio: 'inherit' });
+  execFileSync('zip', ['-qr', out, ...shipped, '-x', '*.DS_Store'], { cwd: ROOT, stdio: 'inherit' });
   await zipTestScenes(out);
 
   const entries = execFileSync('unzip', ['-Z1', out], { encoding: 'utf8' }).split('\n').filter(Boolean);

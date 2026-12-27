@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.8.0
+- **An empty checkbox in the light window has an outline** in Foundry's dark theme.
+- **An open window follows a change of Foundry's theme.** Its labels and its pinned top and bottom kept the old theme's colours.
+- **The mouse wheel scrolls the light window over a slider.** It used to change the slider. Drag the slider or its number box to set it.
+- **Brightness has the same slider and number box as Penumbra's other rows.**
+- **A box that shows a word shows no unit.** Ripple Direction read "Standing °".
+- **A number box drags sideways.** Right raises the number and left lowers it, while the light follows. Shift is ten times as fast and Alt a tenth. Click the box to type. With Scale's link on, a drag or an arrow key moves both numbers.
+- **The light window reads properly in Foundry's light theme.** Its pinned top and bottom were dark, with dark text on them. Defaults, units and small notes have more contrast in both themes.
+- **Each section folds from its top left corner.** The box's edge runs down from the arrow, and a folded section is its title and a straight line. The boxes have more room inside, and section titles have no icons.
+- **The groups inside a section have full-size titles**, with their rows indented underneath.
+- **Greyed-out rows are easier to read.** They show at 70% strength, up from 45%.
+- **Units stand inside their number boxes.** The boxes in Penumbra's sections end level with the menus.
+- **A gobo's Rotation is a dial.** Drag its arm round the circle and the image turns with it. Shift snaps to 15°, and the number box takes an exact angle.
+- **Fit and Tile list each choice once.** The default shows by its plain name, "Off", in place of "Default (Off)" beside "Off".
+- **The scroll bar of the light window follows a long drag.** After about half a second it jumped back to where the drag had been.
+- **Two GMs can edit one light at once.** Closing the light window without saving puts back your own changes and keeps the other GM's.
+- **Closing the light window undoes an edit made before a change of type or a preset.** Only the type or the preset went back, and the earlier edit stayed.
+- **Penumbra's light window is a sheet of its own, Penumbra Light Sheet.** Lights open it unless you or another module chose another. In another module's light sheet Penumbra adds its sections, and Foundry saves the changes.
+- **Live colour pickers no longer reach into other windows, and their setting is gone.** The light window still shows a colour as you pick it. Elsewhere, the token and scene settings included, a colour applies when its picker closes, as in the rest of Foundry.
+
 ## 2.7.0
 - **Lights slope gently from Bright to Dim.** Foundry drops from the Bright level to the Dim one, then holds it until the light fades out, and the start of that level part looked like a dark ring round Bright. A share of the drop is now spread out to the fade. The Bright radius still shows, the light reaches as far as before, and nothing changes in what tokens see.
 - **A roof's shadow follows while you edit the roof.** Dragging a Define Surface region, or changing it in its sheet with Preview on, moves the shadow and the Bounce under it before anything is saved. Closing the sheet without saving puts them back.
