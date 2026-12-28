@@ -10,6 +10,7 @@ import { quality } from "../../host/settings/quality.js";
 import { frameBudget, later } from "../../host/frame/schedule.js";
 import { shouldSoften } from "./config.js";
 import { drawRoofs, dropRoofTarget, releaseRoofs, roofsFor } from "./roofs.js";
+import { beginEase, easesRunning, endEase, stepEases, stopEases } from "./mask-ease.js";
 import { applyMaskUniforms, setEnabled } from "./mask-shader.js";
 import { softSpec, texelStale, viewStale } from "./spec.js";
 import { KEY, debug, lightState, log, perf, recordTiming } from "./state.js";
@@ -280,7 +281,8 @@ function keepHard(source) {
   setEnabled(source, false);
 }
 
-export function updateMask(source) {
+// ease: the new mask fades in over the old one (mask-ease.js).
+export function updateMask(source, { ease = false } = {}) {
   if (!shouldSoften(source)) { setEnabled(source, false); return; }
   const st = lightState(source);
   const spec = (st.spec ??= softSpec(source));
@@ -289,6 +291,7 @@ export function updateMask(source) {
 
   const t0 = performance.now();
   const job = jobFor(source, st, edges, spec);
+  job.ease = ease;
   st.maskParts = maskPartsOf(job);
   queueChanged(source, st, job);
   updateWhenStill();
@@ -335,17 +338,21 @@ export function startMaskDraws() {
 export function stopMaskDraws() {
   draws.stop();
   stillTimer?.cancel();
+  stopEases();
   pendingDraws.clear();
   dropRoofTarget();
 }
 
 export function flushDraws() {
   const renderer = canvas?.app?.renderer;
-  if (!renderer || !pendingDraws.size) return;
+  if (!renderer || !(pendingDraws.size || easesRunning())) return;
   const sources = [...pendingDraws];
   pendingDraws.clear();
   const spent = frameBudget("maskDraws");
-  restoreTargetAfter(renderer, () => drawWithinBudget(renderer, sources, spent));
+  restoreTargetAfter(renderer, () => {
+    drawWithinBudget(renderer, sources, spent);
+    stepEases(renderer, (source, st) => emit(listeners.drawn, source, { texture: st.rt, rect: st.rect }));
+  });
 }
 
 // Past the frame budget the rest wait a frame; each light keeps only its latest job, so shadows catch up at once.
@@ -372,7 +379,7 @@ function dynamicMesh(job) {
 }
 
 // Closed rooms leave moving walls out (roomSegments), and walls that stop ask for no further draw. Once every edge has been
-// still for MOVING_MS, the masks are brought up to date once and the copies of their static walls freed.
+// still for MOVING_MS, the masks are brought up to date once, easing to their new state, and the copies of their static walls freed.
 let stillTimer = null;
 function updateWhenStill() {
   if (stillTimer?.pending) return;
@@ -387,7 +394,7 @@ function wallsStill() {
     if (!st) continue;
     dropBase(st);
     if (!st.on || !st.spec) continue;
-    try { updateMask(source); } catch (err) { fail(source, err); }
+    try { updateMask(source, { ease: true }); } catch (err) { fail(source, err); }
   }
   // What players see follows the rooms that closed.
   canvas.perception.update({ refreshVision: true });
@@ -434,6 +441,9 @@ function aimWedges(mesh, job, face) {
 
 const differs = (a, b) => !a || a.some((v, i) => v !== b[i]);
 
+// Only a mask over the same floor, in the texture it was last drawn in, has an old state to ease from.
+const easesTo = (st, job) => job.ease && st.drawnKey && st.drawnGen === st.rtGen && !differs(st.uvRect, job.uvRect);
+
 function drawMask(renderer, source) {
   const st = source[KEY];
   if (!st) return;
@@ -441,15 +451,19 @@ function drawMask(renderer, source) {
   if (jobIsStale(st, job, source)) { st.drawnKey = null; return; }
   st.job = null;
   const moving = dynamicMesh(job);
+  let target = st.rt;
   if (moving) {
+    endEase(st);
     copyStaticBase(renderer, st, job);
-    drawDynamic(renderer, st.rt, job, moving);
+    drawDynamic(renderer, target, job, moving);
   } else {
     dropBase(st);
-    drawStatic(renderer, st.rt, job);
+    if (easesTo(st, job)) target = beginEase(renderer, source, st);
+    else endEase(st);
+    drawStatic(renderer, target, job);
   }
-  if (job.roofs) drawRoofs(renderer, st.rt, job, walls => aimWedges(walls, job, 0));
-  st.drawnKey = job.key;
+  if (job.roofs) drawRoofs(renderer, target, job, walls => aimWedges(walls, job, 0));
+  st.drawnKey = job.key; st.drawnGen = st.rtGen;
   if (job.uvRect && differs(st.uvRect, job.uvRect)) { st.uvRect = job.uvRect; applyMaskUniforms(source); }
   emit(listeners.drawn, source, { texture: st.rt, rect: job.rect });
   perf.draws++;
@@ -543,6 +557,7 @@ export function sweepHandover(all = false) {
 }
 
 function releaseTargets(source, st) {
+  endEase(st);
   if (st.rt && !handMaskOver(source, st)) dropTarget(st.rt);
   st.rt = null;
   st.baseSprite?.destroy();
