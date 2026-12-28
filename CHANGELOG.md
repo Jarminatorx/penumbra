@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.11.0
 - **Tokens in dim light can carry a "Dim light" status.** Switch on "Mark tokens in dim light" in the world settings. Past a light's Bright circle is dim, soft shadows lower the light, and overlapping lights add up. The status is a real effect on the actor, which other modules and macros can read as `dimLight`; it changes no rolls by itself.
 
 ## 2.10.0
