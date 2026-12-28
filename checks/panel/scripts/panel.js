@@ -1,6 +1,6 @@
 import { redraw } from "./redraw.js";
 import { FLAG, NOTES, answerOf, checksOf, conditionsOf, entriesOf, noteFor, noteOf, plays, shortName, shown, stateRows, tally, testOf, testScenes } from "./steps.js";
-import { keptSettings, needsReload, perform, putSettingsBack, setUp, switchForReload } from "./actions.js";
+import { keptSettings, needsReload, perform, putSettingsBack, runCode, setBack, setUp, switchForReload } from "./actions.js";
 import { viewScene } from "./build.js";
 import { tests, viewTest } from "./browse.js";
 import { offer, running, panelHeld } from "./copies.js";
@@ -46,12 +46,10 @@ const checkSections = (app, row) => app.scenes.map((scene, i) => el("section", {
   el("ul", {}, app.entries.filter(e => e.scene === scene).map(row)),
 ]));
 
-const AsyncFunction = (async () => {}).constructor;
-
 /** Runs a check's command as a macro would and keeps what it returned (or threw) on the scene, under the check. */
 async function runCommand({ scene, index }, i, command) {
   let output;
-  try { output = shown(await new AsyncFunction(command.js)()); }
+  try { output = shown(await runCode(command.js)); }
   catch (err) {
     console.error(`${FLAG} | "${command.label}" failed`, err);
     output = `Error: ${err.message}`;
@@ -214,15 +212,18 @@ function testDock(app) {
 
 /** The check's initial conditions: the footer's first row, a drawer that slides up over the card. */
 function conditions(app, entry) {
-  const drawer = el("details", { className: "gt-drawer" }, [
+  const details = el("details", {}, [
     el("summary", { textContent: L("State") }),
     el("p", { textContent: conditionsOf(entry.step) }),
-    button("ConditionsWrong", () => {
-      drawer.open = false;
-      return answerAndNote(app, entry, "fail", L("ConditionsNote"));
-    }, { className: "gt-small gt-wrong" }),
   ]);
-  return el("div", { className: "gt-drawer-slot" }, [drawer]);
+  const wrong = button("ConditionsWrong", () => {
+    details.open = false;
+    return answerAndNote(app, entry, "fail", L("ConditionsNote"));
+  }, { className: "gt-small gt-wrong" });
+  const reset = button("ResetTest", () => app.resetCheck(entry), { className: "gt-small gt-reset" });
+  return el("div", { className: "gt-drawer-slot" }, [
+    el("div", { className: "gt-drawer" }, [details, el("div", { className: "gt-drawer-buttons" }, [wrong, reset])]),
+  ]);
 }
 
 /** The foot of a check, always in view: when to fail and when to pass, each over its button. */
@@ -499,20 +500,31 @@ function panelClass() {
       if (this.at?.key !== checksOf(canvas.scene)?.key) this.at = null;
     }
 
-    async show({ scene, key, index }) {
+    async show(entry) {
+      this.noteOpen = false;
+      await this.setCheck(entry, setUp);
+    }
+
+    /** Put the check back at its initial conditions, and leave its answer and note as they are. */
+    async resetCheck(entry) {
+      if (this.busy) return;
+      await this.setCheck(entry, setBack);
+    }
+
+    /** Open a check and set its scene up with `prepare`: `setUp` or `setBack`. */
+    async setCheck({ scene, key, index }, prepare) {
       this.at = { key, index };
       this.pressed = new Set();
-      this.noteOpen = false;
       this.asked = "check";
       await this.working(async () => {
         if (needsReload(scene, index)) {
           await switchForReload(scene, index);
-          sessionStorage.setItem(RESUME, JSON.stringify({ test: this.test, key, index }));
+          sessionStorage.setItem(RESUME, JSON.stringify({ test: this.test, key, index, reset: prepare === setBack }));
           reload("Reloading");
           return;
         }
         await viewScene(scene);
-        await setUp(scene, index);
+        await prepare(scene, index);
       });
     }
 
@@ -668,7 +680,7 @@ async function resume() {
     await viewScene(entry.scene);
     await panel.begin();
   } else {
-    await panel.show(entry);
+    await (saved.reset ? panel.resetCheck(entry) : panel.show(entry));
   }
   return true;
 }

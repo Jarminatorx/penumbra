@@ -23,6 +23,7 @@ const STRINGS = {
   Reading: "Reading the compendiums…",
   NoTests: "No active module has test scenes.",
   Again: "Run test",
+  ResetTest: "Reset Test",
   Menu: "Menu",
   Results: "Test results",
   Start: "Start",

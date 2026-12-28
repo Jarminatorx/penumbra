@@ -1,4 +1,4 @@
-import { FLAG, checksOf, movesDoor, splitKey, testOf } from "./steps.js";
+import { FLAG, checksOf, movesDoor, splitKey, startOf, testOf } from "./steps.js";
 
 const KEPT = () => `${FLAG}.${game.world.id}.kept`;
 
@@ -67,6 +67,11 @@ async function setField({ name, value }) {
   for (const type of ["input", "change"]) field.dispatchEvent(new Event(type, { bubbles: true }));
 }
 
+const AsyncFunction = (async () => {}).constructor;
+
+/** Run a check's code as a macro would, and answer with what it returns. */
+export const runCode = js => new AsyncFunction(js)();
+
 const WINDOWS = { settings: () => game.settings.sheet, sceneConfig: scene => scene.sheet };
 
 const ACTIONS = {
@@ -85,6 +90,7 @@ const ACTIONS = {
     canvas.tokens.activate();
     token.object.control({ releaseOthers: true });
   },
+  run: (scene, { js }) => runCode(js),
   pan: (scene, { x, y, scale }) => canvas.animatePan({ x, y, scale, duration: 300 }),
 };
 
@@ -120,9 +126,16 @@ export async function perform(scene, actions) {
   for (const action of actions) await run(scene, action);
 }
 
-export async function setUp(scene, index) {
+export const setUp = (scene, index) => play(scene, actionsOf(scene, index));
+
+/** Put a check back at its initial conditions, without the door swings its setup plays. */
+export function setBack(scene, index) {
+  const { baseline, steps } = checksOf(scene);
+  return play(scene, startOf(baseline, steps[index]));
+}
+
+async function play(scene, actions) {
   await closeWindows();
-  const actions = actionsOf(scene, index);
   for (const [i, action] of actions.entries()) {
     const swing = doorSwing(scene, action, actions.slice(i + 1));
     await run(scene, action);
