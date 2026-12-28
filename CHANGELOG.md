@@ -7,6 +7,7 @@
 - **A debug switch for how often a sliding token's sight is worked out**, 30 or 10 times a second, for this client. It is there to compare the two.
 - **Two more guided checks in Judgment Calls:** a token sliding past narrow openings at each pace, and a token behind a pillar with a wide bulb.
 - **Reset Test takes the check's answer back**, so a check you reset counts as not done.
+- **A closed box whose walls moved goes dark inside again by itself.** It stayed lit until a light was changed. The same goes for a room that a door shuts.
 
 ## 2.8.0
 - **An empty checkbox in the light window has an outline** in Foundry's dark theme.

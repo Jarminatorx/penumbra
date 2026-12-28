@@ -291,6 +291,7 @@ export function updateMask(source) {
   const job = jobFor(source, st, edges, spec);
   st.maskParts = maskPartsOf(job);
   queueChanged(source, st, job);
+  updateWhenStill();
 
   st.rect = job.rect;
   // The layer shaders may not exist yet; the _drawMesh wrapper hands them the mask when the meshes are drawn.
@@ -333,6 +334,7 @@ export function startMaskDraws() {
 
 export function stopMaskDraws() {
   draws.stop();
+  stillTimer?.cancel();
   pendingDraws.clear();
   dropRoofTarget();
 }
@@ -369,14 +371,26 @@ function dynamicMesh(job) {
   return mesh && !mesh.destroyed && !job.dyn.cache.destroyed ? mesh : null;
 }
 
-// A door that stops asks for no further draw, so its lights' base textures are freed once every edge has been still for MOVING_MS.
-let baseTimer = null;
-function freeBasesWhenStill() {
-  if (baseTimer?.pending) return;
-  baseTimer = later("softShadows.freeBases", MOVING_MS, () => {
-    if (performance.now() - edgesMovedAt() < MOVING_MS) { freeBasesWhenStill(); return; }
-    for (const source of lightSources()) if (source[KEY]) dropBase(source[KEY]);
-  });
+// Closed rooms leave moving walls out (roomSegments), and walls that stop ask for no further draw. Once every edge has been
+// still for MOVING_MS, the masks are brought up to date once and the copies of their static walls freed.
+let stillTimer = null;
+function updateWhenStill() {
+  if (stillTimer?.pending) return;
+  const left = edgesMovedAt() + MOVING_MS - performance.now();
+  if (left > 0) stillTimer = later("softShadows.wallsStill", left, wallsStill);
+}
+
+function wallsStill() {
+  if (performance.now() - edgesMovedAt() < MOVING_MS) { updateWhenStill(); return; }
+  for (const source of lightSources()) {
+    const st = source[KEY];
+    if (!st) continue;
+    dropBase(st);
+    if (!st.on || !st.spec) continue;
+    try { updateMask(source); } catch (err) { fail(source, err); }
+  }
+  // What players see follows the rooms that closed.
+  canvas.perception.update({ refreshVision: true });
 }
 
 function dropBase(st) {
@@ -387,7 +401,6 @@ function dropBase(st) {
 
 // Static walls draw once into a base texture and are copied each frame; redrawing them for every light near a door lags.
 function copyStaticBase(renderer, st, job) {
-  freeBasesWhenStill();
   const tw = st.rt.width, th = st.rt.height;
   if (!targetFits(st.baseRt, tw, th)) { st.baseRt = sizedTarget(st.baseRt, tw, th); st.baseKey = null; }
   if (st.baseKey !== job.baseKey) {

@@ -596,6 +596,42 @@ beforeAll(async () => {
         settleEdges();
         api.flush();
       }
+      {
+        // Walls that stop close their room again with no change to a light: a closed box moved whole, and the last wall
+        // of a room swung shut like a door. The clock runs as in the world, with no settleEdges.
+        const light = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.settle" });
+        const init = () => light.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false });
+        canvas.effects.lightSources.set(light.sourceId, light);
+        const put = (id, ax, ay, bx, by) => canvas.edges.set(id, { id, type: "wall", a: { x: ax, y: ay }, b: { x: bx, y: by }, light: 20, direction: 0 });
+        const box = (x, y) => { put("box0", x, y, x + 100, y); put("box1", x + 100, y, x + 100, y + 100); put("box2", x + 100, y + 100, x, y + 100); put("box3", x, y + 100, x, y); };
+        const sealedAt = (x, y) => {
+          const rt = api.maskFor(light), rect = api.maskRect(light), p = canvas.app.renderer.extract.pixels(rt);
+          return p[(Math.floor((y - rect[1]) / rect[3] * rt.height) * rt.width + Math.floor((x - rect[0]) / rect[2] * rt.width)) * 4 + 2] / 255;
+        };
+        const wait = ms => new Promise(done => setTimeout(done, ms));
+        const P = soft._test.perf(), st = soft._test.stateOf;
+        box(-300, 200); settleEdges(); init(); api.flush();
+        const placed = sealedAt(-250, 250);
+        box(-300, 260); init(); api.flush();
+        const calls = canvas.perception.calls.length;
+        await wait(900); api.flush();
+        const moved = sealedAt(-250, 310), seen = canvas.perception.calls.slice(calls).filter(c => c.refreshVision).length;
+        const drawn = P.draws;
+        await wait(700); api.flush();
+        out.settle = { placed, moved, seen, extraDraws: P.draws - drawn };
+        // The box's left wall as a door hinged at its lower end, shut over a few steps with pauses shorter than the wait.
+        const leaf = t => put("box3", -300, 360, -300 - 100 * Math.sin(t), 360 - 100 * Math.cos(t));
+        leaf(1.5); settleEdges(); init(); api.flush();
+        const open = sealedAt(-250, 310);
+        let closedEarly = 0;
+        for (const t of [1, 0.5, 0]) { leaf(t); init(); api.flush(); await wait(300); closedEarly = Math.max(closedEarly, sealedAt(-250, 310)); }
+        await wait(600); api.flush();
+        out.settle.door = { open, closedEarly, shut: sealedAt(-250, 310), base: !!st(light).baseRt };
+        canvas.effects.lightSources.delete(light.sourceId);
+        light.destroy();
+        for (let i = 0; i < 4; i++) canvas.edges.delete(`box${i}`);
+        settleEdges();
+      }
       // Soft vision edge (0.50.39): the light's lit amount drawn into Foundry's vision (vision.light), its own shape
       // left empty there while Foundry draws; full where lit, none in the umbra, in between across the penumbra.
       {
@@ -723,6 +759,24 @@ beforeAll(async () => {
 
 test("no page errors", () => {
   expect(logs.filter(l => /PAGEERROR|error/i.test(l))).toEqual([]);
+});
+
+describe("walls that have stopped", () => {
+  test("a closed box, moved, is a sealed room again with no change to a light, and what players see follows", () => {
+    expect(result.settle.placed).toBeGreaterThan(0.95);
+    expect(result.settle.moved).toBeGreaterThan(0.95);
+    expect(result.settle.seen).toBe(1);
+  });
+  test("once still, the masks are left alone", () => {
+    expect(result.settle.extraDraws).toBe(0);
+  });
+  test("a door that shuts a room: open while it swings, sealed once it stops", () => {
+    const { open, closedEarly, shut, base } = result.settle.door;
+    expect(open).toBeLessThan(0.05);
+    expect(closedEarly, "no update before the door has been still").toBeLessThan(0.05);
+    expect(shut).toBeGreaterThan(0.95);
+    expect(base, "the copy of the still walls is freed").toBe(false);
+  });
 });
 
 describe("door moving", () => {
