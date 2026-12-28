@@ -92,7 +92,8 @@ class PointLightSource {
   // door, a window within its proximity threshold, a wall below the light).
   _createShapes() {
     const o = { x: this.data.x, y: this.data.y };
-    this.shape = new FakePolygon([o.x - 60, o.y - 60, o.x + 60, o.y - 60, o.x + 60, o.y + 60, o.x - 60, o.y + 60]);
+    const k = this.sweepReach ?? 60;
+    this.shape = new FakePolygon([o.x - k, o.y - k, o.x + k, o.y - k, o.x + k, o.y + k, o.x - k, o.y + k]);
     if (window.__polygonEdges) this.shape.edges = new Set([...canvas.edges.values()].filter(e => !e.skip).map(e => ({ ...e })));
   }
   _getPolygonConfiguration() { return { type: "light", radius: this.radius }; }
@@ -632,6 +633,60 @@ beforeAll(async () => {
         for (let i = 0; i < 4; i++) canvas.edges.delete(`box${i}`);
         settleEdges();
       }
+      {
+        // Bounce's own plan over the real masks: a lamp 8 ft up, a box one square wide whose walls get lower, and a pillar.
+        const saved = { edges: [...canvas.edges], sources: [...canvas.effects.lightSources], walls: canvas.walls };
+        canvas.edges.clear(); canvas.effects.lightSources.clear();
+        const { _simple } = await pageImport("http://t/scripts/effects/bounce/index.js");
+        const { simpleState } = _simple, docs = new Map();
+        canvas.walls = { get: id => (docs.has(id) ? { document: docs.get(id) } : undefined) };
+        canvas.dimensions.sceneRect = { x: 0, y: 0, width: 1400, height: 1100 };
+        canvas.scene = { id: "low", walls: [], lights: [] };
+        canvas.environment = { weights: { dim: 0.25 } };
+        canvas.colors = { ambientDarkness: { rgb: [0, 0, 0] }, ambientBrightest: { rgb: [1, 1, 1] } };
+        canvas.effects.illumination = { lights: new PIXI.Container() };
+        const wall = (id, ax, ay, bx, by, top, lampAt) => {
+          docs.set(id, { id, flags: {}, testBounds: { top } });
+          canvas.edges.set(`wall.${id}`, { id: `wall.${id}`, type: "wall", a: { x: ax, y: ay }, b: { x: bx, y: by }, light: 20, move: 20, direction: 0, skip: top < lampAt });
+        };
+        const box = (n, x0, y0, x1, y1, tops, lampAt) => [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]].forEach((c, k) => wall(`${n}${k}`, ...c, tops[k], lampAt));
+        const lamp = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.low" });
+        lamp.object = { document: { documentName: "AmbientLight", id: "low", uuid: "low", elevation: 8, config: {}, flags: { penumbra: { shadows: { tint: "#3355aa", tintDim: false }, bounce: { mode: "on", strength: 1, dim: false } } } } };
+        lamp.sweepReach = 800;
+        canvas.effects.lightSources.set(lamp.sourceId, lamp);
+        const shot = () => {
+          const m = simpleState.mesh, rt = PIXI.RenderTexture.create({ width: 1400, height: 1100 });
+          canvas.app.renderer.render(m, { renderTexture: rt });
+          const p = canvas.app.renderer.extract.pixels(rt); rt.destroy(true);
+          return (x, y) => Math.max(...p.slice((y * 1400 + x) * 4, (y * 1400 + x) * 4 + 3)) / 255;
+        };
+        const all = top => [top, top, top, top];
+        const plan = (tops, { dim = false, elevation = 8 } = {}) => {
+          canvas.edges.clear(); docs.clear();
+          box("low", 400, 800, 500, 900, tops, elevation); box("pillar", 700, 650, 800, 750, all(Infinity), elevation);
+          const doc = lamp.object.document;
+          doc.elevation = elevation; doc.flags.penumbra.shadows.tintDim = dim; doc.flags.penumbra.bounce.dim = dim;
+          settleEdges();
+          lamp.initialize({ x: 450, y: 550, bright: 400, dim: 800, walls: true, angle: 360, disabled: false, elevation, attenuation: 0.5, luminosity: 0.5 });
+          api.flush();
+          _simple.rebuildSimple({ instant: true });
+          const area = simpleState.ids[Math.floor(850 / simpleState.grid.cell) * simpleState.grid.w + Math.floor(450 / simpleState.grid.cell)];
+          const lifts = Object.fromEntries(["AmbientLight.low", "tint.AmbientLight.low"].map(l => [l, Math.max(0, ...simpleState.entries.filter(e => e.light === l && e.areaId === area).map(e => e.lift))]));
+          const at = shot();
+          return { bounce: lifts["AmbientLight.low"], tint: lifts["tint.AmbientLight.low"], inside: at(450, 850), corner: at(480, 880), beside: at(540, 850), pillar: at(750, 700), token: _simple.simpleLitAt(450, 850) };
+        };
+        out.low = {
+          three: plan(all(3)), four: plan(all(4)), six: plan(all(6)), level: plan(all(8)), taller: plan(all(20)), noTop: plan(all(Infinity)),
+          oneSide: plan([Infinity, 3, Infinity, Infinity]), dim: plan(all(3), { dim: true }), dimTall: plan(all(8), { dim: true }), flat: plan(all(3), { elevation: 0 })
+        };
+        canvas.effects.lightSources.delete(lamp.sourceId); lamp.destroy();
+        canvas.edges.clear();
+        for (const [k, v] of saved.edges) canvas.edges.set(k, v);
+        for (const [k, v] of saved.sources) canvas.effects.lightSources.set(k, v);
+        canvas.walls = saved.walls;
+        delete canvas.scene; delete canvas.environment; delete canvas.colors;
+        settleEdges();
+      }
       // Soft vision edge (0.50.39): the light's lit amount drawn into Foundry's vision (vision.light), its own shape
       // left empty there while Foundry draws; full where lit, none in the umbra, in between across the penumbra.
       {
@@ -776,6 +831,32 @@ describe("walls that have stopped", () => {
     expect(closedEarly, "no update before the door has been still").toBeLessThan(0.05);
     expect(shut).toBeGreaterThan(0.95);
     expect(base, "the copy of the still walls is freed").toBe(false);
+  });
+});
+
+describe("a box with low walls that none of the light lands in", () => {
+  test("some of the tint and the bounce outside falls in, more the lower the walls, evenly over the floor", () => {
+    const { three, four, six } = result.low;
+    for (const k of ["tint", "bounce", "inside"]) {
+      expect(three[k], k).toBeGreaterThan(four[k]);
+      expect(four[k], k).toBeGreaterThan(six[k]);
+      expect(six[k], k).toBeGreaterThan(0.02);
+    }
+    expect(three.inside).toBeLessThan(0.5 * three.beside);
+    expect(three.corner).toBe(three.inside);
+    expect(three.pillar, "the full-height pillar").toBe(0);
+  });
+  test("walls as tall as the lamp, taller, or with no Top keep it black, and so does a lamp on the floor", () => {
+    for (const k of ["level", "taller", "noTop", "flat"]) expect(result.low[k], k).toMatchObject({ tint: 0, bounce: 0, inside: 0 });
+  });
+  test("one low side lets in a share of what four do", () => {
+    const { oneSide, three } = result.low;
+    expect(oneSide.tint / three.tint).toBeCloseTo(0.25, 2);
+  });
+  test("a token inside is seen only with a Dim light box on", () => {
+    const { three, dim, dimTall } = result.low;
+    expect([three.token, dim.token, dimTall.token]).toEqual([false, true, false]);
+    expect(dim.inside, "the look is the same").toBe(three.inside);
   });
 });
 

@@ -1,11 +1,13 @@
 import * as geo from "../../core/bounce/geometry.js";
 import { edgeSeed } from "../../core/bounce/coverage.js";
 import { SIMPLE, REACH, areaCells, doorGap, doorGlows, halving, nearness, planByCells, simpleAreas, simpleGrid, simpleLift, strengthCurve, tintMapRadius, withinMap } from "../../core/bounce/simple.js";
+import { lowWalls, spillOver } from "../../core/bounce/spill.js";
 import { NO_LIMIT, heldTint, shaderAttenuation } from "../../core/bounce/tint.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { errorOnce } from "../../core/report.js";
 import { HEIGHT_EPS, spanCover } from "../../core/span-cover.js";
 import { typeInForce, sourceRadius } from "../../host/scene/lights.js";
+import { lightHeights } from "../../host/walls/heights.js";
 import { describeLight } from "../../light/descriptor.js";
 import { goboTint } from "../../light/gobo/textures.js";
 import { areaWalls, lightWalls, polySig, segInBox } from "./areas.js";
@@ -131,6 +133,18 @@ const liftFrom = (entries, tints) => (area, x, y) => {
   return lift > 0 ? { lift: Math.min(SIMPLE.cap, lift), tint: tint.map(v => v / lift), spread: spread / lift, dimShare: dim / lift } : null;
 };
 
+// A light's lifts, and what falls in over walls lower than it. A directional light has no height to hold a wall against.
+function withSpill(e, entries, plan) {
+  if (e.lightType === "directional" || !entries.length) return entries;
+  const heights = lightHeights(e.source);
+  if (heights.z === null) return entries;
+  const tk = performance.now();
+  plan.low ??= lowWalls({ grid: simpleState.grid, ids: simpleState.ids, walls: plan.walls });
+  const out = plan.low.length ? [...entries, ...spillOver({ entries, walls: plan.low, heights, areas: plan.areas, g: plan.g })] : entries;
+  plan.tm.spill = (plan.tm.spill ?? 0) + performance.now() - tk;
+  return out;
+}
+
 function doorsNow(aw, walls, floorElev) {
   // Only what stands on the floor closes a doorway: Slow Doors' raised lintel lies along an open doorway and lets light under.
   const onFloor = w => spanCover(w, floorElev, Infinity) !== "none" && !(w.bottom > floorElev + HEIGHT_EPS);
@@ -167,7 +181,8 @@ export function rebuildSimple({ instant = false, wallsBusy = false, onKept } = {
   const walls = lightWalls();
   const tm = { areas: performance.now() - t0, lit: 0, plan: 0, near: 0 };
   const plan = {
-    g, areas, Clipper, tm,
+    g, areas, walls, Clipper, tm,
+    low: null,
     areaIndex: new Map(areas.map((a, i) => [a, i])),
     landing: e => directionalLit(e, { stale: wallsBusy, onKept }) ?? [],
     // A lamp with both Bounce and a Shadow Tint has its lit ground worked out once per plan.
@@ -175,14 +190,15 @@ export function rebuildSimple({ instant = false, wallsBusy = false, onKept } = {
   };
   const entries = [];
   for (const e of list) {
-    try { entries.push(...planLight(e, plan)); }
+    try { entries.push(...withSpill(e, planLight(e, plan), plan)); }
     catch (err) { errorOnce("bounce.planLight", `bounce | failed to plan ${e.key}`, err); }
   }
   for (const e of tinted) {
     try {
       const tk = performance.now();
-      entries.push(...tintLight(e, plan));
+      const tints = tintLight(e, plan);
       tm.tint = (tm.tint ?? 0) + performance.now() - tk;
+      entries.push(...withSpill(e, tints, plan));
     } catch (err) { errorOnce("bounce.tint", `bounce | shadow tint failed for ${e.key}`, err); }
   }
   const doors = doorsNow(aw, walls, floorElev);
@@ -191,6 +207,6 @@ export function rebuildSimple({ instant = false, wallsBusy = false, onKept } = {
   const tb = performance.now();
   setTargets([...entries, ...glows], instant, wallsBusy);
   simpleState.ms = performance.now() - t0;
-  simpleState.timing = Object.fromEntries(Object.entries({ ...tm, other: tb - t0 - tm.areas - tm.lit - tm.near - tm.plan - (tm.tint ?? 0), build: performance.now() - tb }).map(([k, v]) => [k, +v.toFixed(1)]));
+  simpleState.timing = Object.fromEntries(Object.entries({ ...tm, other: tb - t0 - tm.areas - tm.lit - tm.near - tm.plan - (tm.tint ?? 0) - (tm.spill ?? 0), build: performance.now() - tb }).map(([k, v]) => [k, +v.toFixed(1)]));
   log(`simple: lights=${list.length} areas=${areas.length} lifts=${entries.length} doors=${glows.length} ms=${simpleState.ms.toFixed(1)}`);
 }

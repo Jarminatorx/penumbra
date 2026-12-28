@@ -117,9 +117,9 @@
       },
       {
         title: "Note 3. A low box none of the light lands in", conditions: "The lamp is 8 ft up and its shadows have a blue tint. The box below it has 3 ft walls, and its near walls shade all of the floor inside.",
-        expect: "The floor inside the box is dark with no blue, and the shadow on the box's far side is blue.",
-        pass: `The box's floor is dark, as a closed room's would be: the tint starts from the floor the lamp lights and goes round walls from there, as Bounce does. ${right}`,
-        fail: "You would have the floor inside the box blue, since the lamp shines over its walls (what Penumbra did before step 10).",
+        expect: "The floor inside the box is a faint, even blue, darker than the shadow on the box's far side. The pillar's inside stays black.",
+        pass: `A little of the tint falls in over walls lower than the lamp, more the lower they are. Walls as tall as the lamp or with no Top let none in. ${right}`,
+        fail: "The box's floor is black, or as blue as the shadow outside it.",
         setup: [...features(), AT_WALL], press: TINT_OFF
       },
       {
