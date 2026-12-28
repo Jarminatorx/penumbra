@@ -601,7 +601,7 @@ beforeAll(async () => {
       }
       {
         // Walls that stop close their room again with no change to a light: a closed box moved whole, and the last wall
-        // of a room swung shut like a door. The clock runs as in the world, with no settleEdges.
+        // of a room swung shut like a door. Time passes as in the world, with no settleEdges.
         const light = new foundry.canvas.sources.PointLightSource({ sourceId: "AmbientLight.settle" });
         const init = () => light.initialize({ x: 20, y: 100, bright: 300, dim: 450, walls: true, angle: 360, disabled: false });
         canvas.effects.lightSources.set(light.sourceId, light);
@@ -612,30 +612,36 @@ beforeAll(async () => {
           const rt = api.maskFor(light), rect = api.maskRect(light), p = canvas.app.renderer.extract.pixels(rt);
           return p[(Math.floor((y - rect[1]) / rect[3] * rt.height) * rt.width + Math.floor((x - rect[0]) / rect[2] * rt.width)) * 4 + 3] / 255;
         };
-        const wait = ms => new Promise(done => setTimeout(done, ms));
+        // The test runs the clock, a 60 fps frame at a time, so a slow machine sees every step.
+        const ticker = canvas.app.ticker;
+        let clock = performance.now();
+        performance.now = () => clock;
+        const wait = ms => { for (const end = clock + ms; clock < end;) { clock += 16; ticker.update(clock); } };
         const P = soft._test.perf(), st = soft._test.stateOf;
         box(-300, 200); settleEdges(); init(); api.flush();
         const placed = sealedAt(-250, 250);
         box(-300, 260); init(); api.flush();
         const calls = canvas.perception.calls.length;
         const fade = [];
-        for (let k = 0; k < 60; k++) { await wait(16); api.flush(); fade.push(sealedAt(-250, 310)); }
+        for (let k = 0; k < 60; k++) { wait(16); api.flush(); fade.push(sealedAt(-250, 310)); }
         const moved = sealedAt(-250, 310), seen = canvas.perception.calls.slice(calls).filter(c => c.refreshVision).length;
         const drawn = P.draws;
-        await wait(700); api.flush();
+        wait(700); api.flush();
         out.settle = { placed, moved, fade, seen, extraDraws: P.draws - drawn };
         // The box's left wall as a door hinged at its lower end, shut over a few steps with pauses shorter than the wait.
         const leaf = t => put("box3", -300, 360, -300 - 100 * Math.sin(t), 360 - 100 * Math.cos(t));
         leaf(1.5); settleEdges(); init(); api.flush();
         const open = sealedAt(-250, 310);
         let closedEarly = 0;
-        for (const t of [1, 0.5, 0]) { leaf(t); init(); api.flush(); await wait(100); closedEarly = Math.max(closedEarly, sealedAt(-250, 310)); }
-        await wait(1000); api.flush();
+        for (const t of [1, 0.5, 0]) { leaf(t); init(); api.flush(); wait(100); closedEarly = Math.max(closedEarly, sealedAt(-250, 310)); }
+        wait(1000); api.flush();
         out.settle.door = { open, closedEarly, shut: sealedAt(-250, 310), base: !!st(light).baseRt };
         canvas.effects.lightSources.delete(light.sourceId);
         light.destroy();
         for (let i = 0; i < 4; i++) canvas.edges.delete(`box${i}`);
         settleEdges();
+        delete performance.now;
+        ticker.lastTime = performance.now();
       }
       {
         // Bounce's own plan over the real masks: a lamp 8 ft up, a box one square wide whose walls get lower, and a pillar.
@@ -842,7 +848,8 @@ describe("walls that have stopped", () => {
   });
   test("the new state fades in, with no jump", () => {
     const { fade } = result.settle, steps = fade.map((v, i) => v - (fade[i - 1] ?? 0));
-    expect(fade.filter(v => v > 0.02 && v < 0.98).length).toBeGreaterThan(0);
+    expect(fade.filter(v => v > 0.02 && v < 0.98).length).toBeGreaterThan(10);
+    expect(Math.max(...steps)).toBeLessThan(0.1);
     expect(Math.min(...steps)).toBeGreaterThanOrEqual(0);
   });
   test("once still, the masks are left alone", () => {
