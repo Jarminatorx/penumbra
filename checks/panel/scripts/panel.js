@@ -1,6 +1,7 @@
 import { redraw } from "./redraw.js";
-import { FLAG, NOTES, answerOf, checksOf, conditionsOf, entriesOf, noteFor, noteOf, plays, shortName, shown, stateRows, tally, testOf, testScenes } from "./steps.js";
-import { keptSettings, needsReload, perform, putSettingsBack, runCode, setBack, setUp, switchForReload } from "./actions.js";
+import { FLAG, NOTES, answerOf, checksOf, conditionsOf, entriesOf, isComplete, noteFor, noteOf, plays, shortName, shown, stateRows, tally, testOf, testScenes } from "./steps.js";
+import { hasSettings, keptSettings, needsReload, perform, putSettingsBack, runCode, setBack, setUp, switchForReload } from "./actions.js";
+import { clearAnswers, hidesComplete, restoreAnswers, setHidesComplete, updateChecks } from "./answers.js";
 import { viewScene } from "./build.js";
 import { tests, viewTest } from "./browse.js";
 import { offer, running, panelHeld } from "./copies.js";
@@ -41,10 +42,13 @@ function entryRow(app, entry) {
 }
 
 /** The test's checks under their scenes: the scene has the number and each check its letter. */
-const checkSections = (app, row) => app.scenes.map((scene, i) => el("section", {}, [
-  el("h4", { className: "gt-scene" }, [el("span", { className: "gt-number", textContent: i + 1 }), el("span", { textContent: scene.name })]),
-  el("ul", {}, app.entries.filter(e => e.scene === scene).map(row)),
-]));
+const checkSections = (app, row, entries = app.entries) => app.scenes.flatMap((scene, i) => {
+  const own = entries.filter(e => e.scene === scene);
+  return own.length ? [el("section", {}, [
+    el("h4", { className: "gt-scene" }, [el("span", { className: "gt-number", textContent: i + 1 }), el("span", { textContent: scene.name })]),
+    el("ul", {}, own.map(row)),
+  ])] : [];
+});
 
 /** Runs a check's command as a macro would and keeps what it returned (or threw) on the scene, under the check. */
 async function runCommand({ scene, index }, i, command) {
@@ -54,7 +58,7 @@ async function runCommand({ scene, index }, i, command) {
     console.error(`${FLAG} | "${command.label}" failed`, err);
     output = `Error: ${err.message}`;
   }
-  await scene.update({ [`flags.${FLAG}.checks.outputs.${index}.${i}`]: { label: command.label, output } });
+  await updateChecks(scene, { outputs: { [index]: { [i]: { label: command.label, output } } } });
 }
 
 const commandButtons = entry => (entry.step.run ?? []).map((command, i) => {
@@ -88,7 +92,7 @@ const pressButtons = (app, entry) => (entry.step.press ?? []).map((press, i) => 
 function verdict(app, entry, value) {
   const b = button(VERDICT[value], async () => {
     const answered = answerOf(entry) === value;
-    await entry.scene.update({ [`flags.${FLAG}.checks.results.${entry.index}`]: answered ? null : value });
+    await updateChecks(entry.scene, { results: { [entry.index]: answered ? null : value } });
     const next = app.entries[app.place + 1];
     if (answered) return;
     if (next) await app.show(next);
@@ -102,7 +106,7 @@ function noteField(entry) {
   const { scene, index } = entry;
   const answer = answerOf(entry);
   const field = el("textarea", { className: "gt-note", value: noteOf(entry) ?? "", ariaLabel: L("Notes"), rows: 2 });
-  field.addEventListener("change", () => scene.update({ [`flags.${FLAG}.checks.${NOTES[answer]}.${index}`]: field.value }));
+  field.addEventListener("change", () => updateChecks(scene, { [NOTES[answer]]: { [index]: field.value } }));
   return field;
 }
 
@@ -124,7 +128,7 @@ async function answerAndNote(app, entry, answer, opening = "") {
   const field = answerOf(entry) === answer ? app.element.querySelector(".gt-note") : null;
   const written = field?.value ?? noteFor(entry, answer) ?? "";
   const note = written.startsWith(opening) ? written : `${opening} ${written}`;
-  await scene.update({ [`flags.${FLAG}.checks`]: { results: { [index]: answer }, [NOTES[answer]]: { [index]: note } } });
+  await updateChecks(scene, { results: { [index]: answer }, [NOTES[answer]]: { [index]: note } });
   await app.openNote();
 }
 
@@ -153,30 +157,50 @@ function parts(app, entry) {
   return [...(step.you || buttons.length ? [act] : []), see];
 }
 
-/** The test's page: every check with its answer. A title goes to its check, and a check's comment opens under it. */
+const commentsOf = app => [...(app.element?.querySelectorAll(".gt-comment") ?? [])];
+
+const commentsLabel = app => (commentsOf(app).length && commentsOf(app).every(d => d.open) ? "CollapseComments" : "ExpandComments");
+
+function relabelComments(app) {
+  const all = app.element.querySelector(".gt-expand");
+  if (all) all.textContent = L(commentsLabel(app));
+}
+
+/** The choice to hide complete checks and, while some are hidden, a button that copies every check. The button keeps its place unseen: a redraw then keeps the checkbox and its focus. */
+function filterRow(app) {
+  const box = el("input", { type: "checkbox", checked: app.hideComplete });
+  box.addEventListener("change", () => app.setHideComplete(box.checked));
+  return el("div", { className: "gt-filter" }, [
+    el("label", { className: "gt-hide", title: L("HideHint") }, [box, el("span", { textContent: L("HideComplete") })]),
+    button("CopyAll", () => copyAll(app), { className: `gt-small gt-copy-all${app.hiddenEntries.length ? "" : " gt-unseen"}` }),
+  ]);
+}
+
+/** The test's page: its checks with their answers. A title goes to its check, and a check's comment opens under it. */
 function testCard(app) {
-  const { entries } = app;
-  const comments = () => [...(app.element?.querySelectorAll(".gt-comment") ?? [])];
-  const label = () => (comments().length && comments().every(d => d.open) ? "CollapseComments" : "ExpandComments");
-  const all = button(label(), () => {
-    const open = comments().some(d => !d.open);
-    for (const comment of comments()) comment.open = open;
-  }, { className: "gt-small" });
+  const { entries, visibleEntries } = app;
+  const all = button(commentsLabel(app), () => {
+    const open = commentsOf(app).some(d => !d.open);
+    for (const comment of commentsOf(app)) comment.open = open;
+  }, { className: "gt-small gt-expand" });
 
   const row = entry => {
     const node = entryRow(app, entry);
     const note = noteOf(entry);
     if (!note) return node;
     const comment = el("details", { className: "gt-comment" }, [el("summary", { textContent: L("Comment") }), el("p", { textContent: note })]);
-    comment.addEventListener("toggle", () => { all.textContent = L(label()); });
+    comment.addEventListener("toggle", () => relabelComments(app));
     node.append(comment);
     return node;
   };
   return keyed("test", el("div", { className: "gt-card gt-results" }, [
     el("div", { className: "gt-summary" }, [
-      el("div", { className: "gt-counts", textContent: countsOf(entries) }), ...(entries.some(noteOf) ? [all] : []),
+      el("div", { className: "gt-counts", textContent: countsOf(entries) }), ...(visibleEntries.some(noteOf) ? [all] : []),
     ]),
-    ...checkSections(app, row),
+    filterRow(app),
+    keyed(visibleEntries.map(e => e.label).join(" "), el("div", { className: "gt-list" }, visibleEntries.length
+      ? checkSections(app, row, visibleEntries)
+      : [el("p", { className: "gt-none", textContent: L("AllHidden") })])),
   ]));
 }
 
@@ -203,7 +227,7 @@ function testDock(app) {
   const go = () => app.show(open().find(e => e.scene === canvas.scene) ?? open()[0]);
   return keyed(`${done > 0} ${done < total}`, el("div", { className: "gt-dock gt-test-dock" }, [
     ...(done > 0 ? [
-      button("Copy", () => copyReport(app.test), { className: done < total ? "gt-copy" : "gt-copy gt-go" }),
+      button(app.hiddenEntries.length ? "CopyVisible" : "Copy", () => copyVisible(app), { className: done < total ? "gt-copy" : "gt-copy gt-go" }),
       button("Export", () => exportReport(app.test), { className: "gt-export" }),
     ] : []),
     ...(done < total ? [button(done ? "Continue" : "Start", go, { className: "gt-go" })] : []),
@@ -332,10 +356,14 @@ function testList(app) {
 const rowsOf = scene => stateRows(checkState(checksOf(scene).report))
   .map(([k, v]) => el("div", { className: "gt-row" }, [el("span", { textContent: k }), el("b", { textContent: v })]));
 
-async function copyReport(test) {
-  await game.clipboard.copyPlainText(reportText(test));
-  ui.notifications.info(L("Copied"));
+async function copyReport(app, entries, message) {
+  await game.clipboard.copyPlainText(reportText(app.test, entries));
+  ui.notifications.info(L(message, { count: entries.length, total: app.entries.length }));
 }
+
+const copyVisible = app => copyReport(app, app.visibleEntries, app.hiddenEntries.length ? "CopiedVisible" : "Copied");
+
+const copyAll = app => copyReport(app, app.entries, "Copied");
 
 const exportReport = test => foundry.utils.saveDataToFile(reportText(test), "application/json", `${test.slugify({ strict: true }) || FLAG}-results.json`);
 
@@ -443,6 +471,8 @@ function panelClass() {
 
     noteOpen = false;
 
+    hideComplete = hidesComplete();
+
     // The check's buttons that now offer their way back, by place.
     pressed = new Set();
 
@@ -467,6 +497,21 @@ function panelClass() {
 
     get entries() {
       return entriesOf(this.scenes);
+    }
+
+    get hiddenEntries() {
+      return this.hideComplete ? this.entries.filter(isComplete) : [];
+    }
+
+    get visibleEntries() {
+      return this.hideComplete ? this.entries.filter(e => !isComplete(e)) : this.entries;
+    }
+
+    async setHideComplete(hide) {
+      this.hideComplete = hide;
+      setHidesComplete(hide);
+      await this.render();
+      relabelComments(this);
     }
 
     isAt({ key, index }) {
@@ -532,7 +577,7 @@ function panelClass() {
     async begin() {
       const { entries } = this;
       const first = entries.find(e => e.scene === canvas.scene);
-      if (this.busy || !first || entries.some(answerOf) || needsReload(first.scene, first.index)) return;
+      if (this.busy || !first || entries.some(answerOf) || !hasSettings(first.scene, first.index) || needsReload(first.scene, first.index)) return;
       await this.show(first);
     }
 
@@ -589,6 +634,15 @@ function panelClass() {
       });
     }
 
+    async clear() {
+      const sure = await foundry.applications.api.DialogV2.confirm({
+        window: { title: L("Clear") }, content: `<p>${L("ClearSure")}</p>`, rejectClose: false,
+      });
+      if (!sure) return;
+      await clearAnswers(this.test);
+      await this.showTest();
+    }
+
     /** The GM opened another of the test's scenes by hand. */
     async arrived() {
       if (this.busy) return;
@@ -600,9 +654,10 @@ function panelClass() {
       const controls = super._getHeaderControls();
       if (!this.test) return controls;
       return [
-        { icon: "fa-solid fa-copy", label: L("Copy"), onClick: () => copyReport(this.test) },
+        { icon: "fa-solid fa-copy", label: L("Copy"), onClick: () => copyVisible(this) },
         { icon: "fa-solid fa-file-export", label: L("Export"), onClick: () => exportReport(this.test) },
         { icon: "fa-solid fa-rotate-left", label: L("Reset"), onClick: () => this.reset() },
+        { icon: "fa-solid fa-eraser", label: L("Clear"), onClick: () => this.clear() },
         ...controls,
       ];
     }
@@ -670,6 +725,7 @@ async function resume() {
   const saved = JSON.parse(sessionStorage.getItem(RESUME));
   if (!saved) return false;
   sessionStorage.removeItem(RESUME);
+  await restoreAnswers(saved.test);
   const entry = entriesOf(testScenes(game.scenes, saved.test)).find(e => e.key === saved.key && e.index === (saved.index ?? 0));
   if (!entry) {
     console.error(`${FLAG} | the check that reloaded the page is gone`, saved);
@@ -696,6 +752,9 @@ async function sync() {
     if (panel?.test) await closePanel();
     return;
   }
+  await restoreAnswers(test);
+  // The GM may have moved on meanwhile; that scene's own sync follows it.
+  if (testOf(canvas.scene) !== test) return;
   if (panel?.test === test) {
     await panel.arrived();
     return;

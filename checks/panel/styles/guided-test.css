@@ -90,6 +90,11 @@
 .gt-results { gap: 1.1rem; }
 .gt-output { margin: 0; max-height: 14rem; overflow: auto; padding: 0.5rem 0.6rem; border-radius: 6px; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.12); }
 .gt-results h4 { margin-top: 0; }
+.gt-list { display: flex; flex-direction: column; gap: 1.1rem; }
+.gt-filter { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-top: -0.3rem; }
+.gt-hide { display: flex; align-items: center; gap: 0.5rem; font-size: 14px; font-weight: 400; cursor: pointer; user-select: none; }
+.gt-hide input { --checkbox-checked-color: var(--gt-now); flex: none; margin: 0; accent-color: var(--gt-now); cursor: pointer; }
+.gt-hide input:focus-visible { outline: 2px solid var(--gt-now); outline-offset: 1px; }
 .gt-comment summary { font-size: 13px; opacity: 0.85; }
 .gt-panel .gt-comment p { margin: 0.2rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .gt-row { display: flex; justify-content: space-between; gap: 1rem; font-size: 14px; }

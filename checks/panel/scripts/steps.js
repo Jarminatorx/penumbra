@@ -37,6 +37,9 @@ export const entriesOf = scenes => scenes.flatMap((scene, s) => checksOf(scene).
 
 export const answerOf = ({ scene, index }) => checksOf(scene).results?.[index] ?? null;
 
+/** A failed check still needs work, so only a pass completes one. */
+export const isComplete = entry => answerOf(entry) === "pass";
+
 /** Where each answer keeps its notes, so a failure's note never reads as a pass's. `notes` held only failures before 0.12.0. */
 export const NOTES = { pass: "passNotes", fail: "notes" };
 
