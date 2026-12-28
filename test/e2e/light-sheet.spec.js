@@ -23,7 +23,7 @@ async function openScene(gmPage) {
       root: () => e2e.light.sheet.element,
       field: (name) => e2e.root().querySelector(`[name="${name}"]`),
       sections: () => [...e2e.root().querySelectorAll('.pn-section, fieldset')].filter(shown).map((s) => text(s.querySelector('legend')) ?? [...s.classList].find((c) => c.startsWith('pn-') && c !== 'pn-section' && c !== 'pn-plain')),
-      rows: () => [...e2e.root().querySelectorAll('.tab.active [name]')].filter(shown).map((f) => f.name),
+      rows: () => [...e2e.root().querySelectorAll('.tab.active [name]')].filter((f) => shown(f.hidden ? f.parentElement : f)).map((f) => f.name),
       labels: () => [...e2e.root().querySelectorAll('.tab.active .form-group')].filter(shown).map((g) => text(g.querySelector('label'))),
       menu: () => [...document.querySelectorAll('nav.pn-field-menu button')].map((b) => [text(b), !b.disabled])
     };
@@ -40,9 +40,8 @@ async function openSheet(gmPage) {
 
 const setField = async (sheet, name, value) => {
   const named = sheet.locator(`[name="${name}"]`).first();
-  // Foundry's range-picker carries the name; its number box takes the typing.
-  const inner = named.locator('input[type="number"]');
-  const field = (await inner.count()) ? inner.first() : named;
+  // Behind a slider the named field is hidden, and the box beside it takes the typing.
+  const field = (await named.isHidden()) ? named.locator('xpath=..').locator('.panel-wbox, .pn-wbox') : named;
   await field.fill(String(value));
   await field.press('Tab');
 };
@@ -128,8 +127,7 @@ test('a field saves as it changes, a drag shows on this client alone, and closin
   const typed = await gmPage.evaluate(() => ({ dim: e2e.light.config.dim, strength: e2e.light.flags.penumbra.bounce.strength, saves: e2e.saves.splice(0), still: e2e.light.sheet.rendered }));
 
   const dragged = await gmPage.evaluate(async () => {
-    const slider = e2e.field('config.alpha');
-    const range = slider.querySelector?.('input[type="range"]') ?? slider;
+    const range = e2e.field('config.alpha').parentElement.querySelector('input[type="range"]');
     range.value = 0.9;
     range.dispatchEvent(new Event('input', { bubbles: true }));
     await new Promise((resolve) => setTimeout(resolve, 250));
