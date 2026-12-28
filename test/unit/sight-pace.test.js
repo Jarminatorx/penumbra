@@ -7,8 +7,10 @@ const host = fakeHost();
 feature.init(host);
 const frame = host.installed.frames["sightPace.catchUp"];
 
-let now, token;
+let now, token, pace;
 beforeEach(() => {
+  pace = "30";
+  globalThis.game = { settings: { get: (_, key) => (key === "general.sightPace" ? pace : undefined) } };
   now = 1000;
   vi.spyOn(performance, "now").mockImplementation(() => now);
   token = { x: 0, seenFrom: [], animationContexts: new Map([["move", {}]]), destroyed: false };
@@ -25,6 +27,11 @@ describe("a sliding token's sight", () => {
   test("is worked out every second frame at 60 fps", () => {
     for (let i = 0; i < 6; i++) { slideTo(i); now += 1000 / 60; }
     expect(token.seenFrom).toEqual([0, 2, 4]);
+  });
+  test("is worked out every sixth frame at 60 fps with the pace at 10", () => {
+    pace = "10";
+    for (let i = 0; i < 13; i++) { slideTo(i); now += 1000 / 60; }
+    expect(token.seenFrom).toEqual([0, 6, 12]);
   });
   test("is worked out in every frame when frames are slow", () => {
     for (let i = 0; i < 4; i++) { slideTo(i); now += 50; }

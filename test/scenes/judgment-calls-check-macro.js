@@ -112,7 +112,7 @@
         title: "Note 3. The tint behind a short wall", conditions: "The lamp is 8 ft up and its shadows have a blue tint. The wall at the upper right is 3 ft tall, so it casts a short shadow and the lamp lights the floor beyond it.",
         expect: "The short shadow just right of the 3 ft wall is blue, and the lit floor just beyond it has no blue.",
         pass: `The tint lies only where the lamp's light does not reach. ${right}`,
-        fail: "The short shadow has no blue, or blue lies on the lit floor just beyond it. (Towards the edge of the lamp's reach the floor turns blue all the way round: that is note 9, not this check.)",
+        fail: "The short shadow has no blue, or blue lies on the lit floor just beyond it.",
         setup: [...features(), AT_WALL], press: TINT_OFF
       },
       {
@@ -123,10 +123,10 @@
         setup: [...features(), AT_WALL], press: TINT_OFF
       },
       {
-        title: "Note 9. The tint at the edge of the lamp's reach", conditions: "The lamp's shadows have a blue tint.",
-        expect: "The floor to the right, away from any wall, turns blue in a ring where the lamp's light fades out.",
-        pass: `A blue ring shows before the dark: where the lamp's own light is weaker than the tint, the tint shows. ${right}`,
-        fail: "You would have the tint only in shadows, fading out with the lamp's own light, so no blue ring.",
+        title: "Note 9. The tint shows in the shadows alone", conditions: "The lamp's shadows have a blue tint.",
+        expect: "The floor away from any wall has no blue at all, and the blue in the pillar's shadow gets darker further from the lamp and ends where its light does.",
+        pass: `No blue ring shows round the lamp's light, and the button changes the shadows alone. ${right}`,
+        fail: "The lit floor turns blue anywhere, most likely in a ring where the lamp's light fades out, or the shadows are too dark to read as blue.",
         setup: [...features(), AT_WALL], press: TINT_OFF
       }
     ]
@@ -192,9 +192,74 @@
     ]
   };
 
-  const settings = ["softShadows.enabled", "spot.enabled", "directional.enabled", "bounce.enabled", "volumes.enabled", "general.quality"];
+  // Nine rooms along a corridor, each behind a slit a fifth of a square wide and a square deep: a token passing one can
+  // see into its room for 0.4 squares. At six squares a second that is two looks at 30 a second, and at 10 often none.
+  const SLITS = Array.from({ length: 9 }, (_, i) => 3 + 2 * i), HALF = 0.1;
+  const gaps = (y, from, to) => [from, ...SLITS.flatMap(x => [x - HALF, x + HALF]), to].reduce((out, x, i, all) => (i % 2 ? [...out, wall(all[i - 1], y, x, y)] : out), []);
+  const START = [1, 4], END = 20;
+  const pace = n => ({ do: "setting", key: "penumbra.general.sightPace", value: n });
+  // canvas.fog.reset() only asks: the fog goes when the server answers every client, and the sight follows in the next frames.
+  const clearFog = { do: "run", js: 'const cleared = new Promise(resolve => game.socket.once("resetFog", resolve)); await canvas.fog.reset(); await cleared; await new Promise(resolve => setTimeout(resolve, 300));' };
+  const freshStart = [see(...START), clearFog, see(...START)];
+  const slide = { do: "run", js: `const token = canvas.scene.tokens.find(t => t.flags["guided-test"]?.id === "viewer"); await token.update({ x: ${sq(END)} }); await token.movementAnimationPromise;` };
+  const SLIDE = flip("Slide the token along the corridor", [slide], "Put it back and clear the fog", freshStart);
+  // The panel covers the left of the window: the whole corridor shows to its right.
+  const AT_CORRIDOR = pan(1.9, 3.5, 0.35);
+  const sightPace = {
+    key: "sight-pace", title: "Note 12: how often a sliding token looks",
+    data: { ...sceneData(22, 7), backgroundColor: "#d8d2c4", fog: { mode: CONST.FOG_EXPLORATION_MODES.INDIVIDUAL }, environment: { darknessLevel: 0, globalLight: { enabled: true } } },
+    make: async scene => {
+      const rooms = [...gaps(3, 2, 20), wall(2, 1, 20, 1), ...Array.from({ length: 10 }, (_, i) => wall(2 + 2 * i, 1, 2 + 2 * i, 3))];
+      const slits = SLITS.flatMap(x => [wall(x - HALF, 3, x - HALF, 4), wall(x + HALF, 3, x + HALF, 4)]);
+      await scene.createEmbeddedDocuments("Wall", [...rooms, ...slits, ...gaps(4, 1, 21), wall(1, 5, 21, 5), wall(1, 4, 1, 5), wall(21, 4, 21, 5)]);
+      await scene.createEmbeddedDocuments("Token", [viewer(...START)]);
+    },
+    baseline: [pace("30")],
+    steps: [
+      {
+        title: "Note 12. Sight 30 times a second", conditions: "The Player POV token stands at the left end of a corridor with nine rooms above it, each behind a narrow slit. Its sight is worked out 30 times a second as it slides, and the fog is clear.",
+        you: "Press the button and wait for the token to stop. Count the rooms with a strip of explored floor in them. Then press it again to put the token back.",
+        expect: "Every one of the nine rooms has a strip of explored floor.",
+        pass: `All nine rooms have one, on every try. ${right}`,
+        fail: "Any room is left black, or the slide stutters.",
+        setup: [...features(), pace("30"), ...freshStart, AT_CORRIDOR], press: SLIDE
+      },
+      {
+        title: "Note 12. Sight 10 times a second", conditions: "The same corridor, with the token's sight worked out 10 times a second as it slides. The fog is clear.",
+        you: "Press the button and wait for the token to stop. Count the rooms with a strip of explored floor in them, and watch how smoothly the token's view moves. To try it in a scene of your own, change “Debug: sight while a token slides” in Penumbra's settings.",
+        expect: "Some rooms stay black, a different set on each try, and the view moves in steps.",
+        pass: "Pass if 30 a second should stay, with a note if a detail should change.",
+        fail: "You would have 10 a second, and accept the rooms it misses for the speed. Say so in the note.",
+        setup: [...features(), pace("10"), ...freshStart, AT_CORRIDOR], press: SLIDE
+      }
+    ]
+  };
+
+  const bulb = size => update("AmbientLight", "lamp", { "flags.penumbra.shadows.bulb": size });
+  const wideBulb = {
+    key: "wide-bulb", title: "Question 22: a token behind a pillar, with a wide bulb", data: sceneData(14, 11),
+    make: async scene => {
+      await scene.createEmbeddedDocuments("Wall", box(7, 5, 8, 6));
+      await scene.createEmbeddedDocuments("AmbientLight", [{
+        name: "Lamp with a wide bulb", x: sq(4.5), y: sq(5.5), walls: true, config: { dim: 40, bright: 20, color: "#ffcf8a", alpha: 0.4 },
+        flags: { penumbra: { shadows: { bulb: 2 }, bounce: { mode: "off" } }, "guided-test": { id: "lamp" } }
+      }]);
+      await scene.createEmbeddedDocuments("Token", [token("A, behind the pillar", 8, 5), viewer(10, 8)]);
+    },
+    baseline: [bulb(2), see(10, 8)],
+    steps: [{
+      title: "Question 22. The token in the wide bulb's shadow", conditions: "The lamp's bulb is 2 squares wide, twice the pillar's width. Token A stands directly behind the pillar. You look through the Player POV token, which has no darkvision.",
+      you: "Look at token A and the floor under it. Then press the button to see the same place with a small bulb.",
+      expect: "Token A's name shows, and its picture is almost as dark as the shadow it stands in. With the small bulb the shadow is wide and solid, and A is hidden, name and all.",
+      pass: "Pass if A should show with the wide bulb: light from the bulb's sides reaches the edges of its square, and any light counts as lit.",
+      fail: "You would have A hidden, because the shadow it stands in looks solid. Say in the note how much of its square should be lit before it shows.",
+      setup: [...features(), pan(7, 5.5)], press: flip("Make the bulb small", [bulb(0.2)], "Make the bulb wide", [bulb(2)])
+    }]
+  };
+
+  const settings = ["softShadows.enabled", "spot.enabled", "directional.enabled", "bounce.enabled", "volumes.enabled", "general.quality", "general.sightPace"];
   return guided.api.build({
-    test, scenes: [goboSpotOff, tintShortWall, tintSeen, airDimmed],
+    test, scenes: [goboSpotOff, tintShortWall, tintSeen, airDimmed, sightPace, wideBulb],
     report: { modules: ["penumbra", "wall-profile"], settings: settings.map(key => `penumbra.${key}`), calls: ["penumbra:status"] }
   });
 })();

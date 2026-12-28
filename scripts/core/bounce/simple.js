@@ -23,7 +23,7 @@ export const SIMPLE = {
   relCap: 0.625,    // the most a light's bounce may lift, as a share of its own light there: never brighter than the light
   spotEnd: 2,        // a spotlight's lift ends at this many times its radius,
   spotFadeFrom: 0.75, // fading over the last quarter of that; a lamp's cap ends its own at its radius
-  tintFadeFrom: 0.8,  // a point light's Shadow Tint fades out over the last fifth of its radius
+  tintFadeFrom: 0.8,  // a point light's Shadow Tint fades with its light's edge, over the last fifth of its radius at least
   circleSides: 48
 };
 

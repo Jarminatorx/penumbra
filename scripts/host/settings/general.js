@@ -36,6 +36,13 @@ function registerSettings() {
     scope: "client", config: true, type: Boolean, default: false,
     onChange: v => Hooks.callAll("penumbraDebug", !!v)
   });
+  // For comparing the two paces (docs/behaviour-notes.md, note 12); it goes once one is chosen.
+  game.settings.register(MODULE_ID, "general.sightPace", {
+    name: "PENUMBRA.General.SightPace.Name",
+    hint: "PENUMBRA.General.SightPace.Hint",
+    scope: "client", config: true, type: String, default: "30",
+    choices: { 30: "PENUMBRA.General.SightPace.P30", 10: "PENUMBRA.General.SightPace.P10" }
+  });
 }
 
 function init(host) {

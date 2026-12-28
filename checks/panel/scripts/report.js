@@ -48,17 +48,20 @@ function checkRow(entry) {
   };
 }
 
-export function report(test = testOf(canvas.scene)) {
+/** A test's report. `checks` holds the given entries, or all of them; the counts always cover the whole test. */
+export function report(test = testOf(canvas.scene), only = null) {
   const scenes = testScenes(game.scenes, test);
   if (!scenes.length) throw new Error(`no scene of the guided test "${test}"`);
   const entries = entriesOf(scenes);
   const { total, done, failed } = tally(entries);
+  const listed = only ?? entries;
   return {
     test, counts: { passed: done - failed, failed, unchecked: total - done },
-    state: checkState(checksOf(scenes[0]).report), checks: entries.map(checkRow),
+    ...(listed.length < total ? { omittedChecks: total - listed.length } : {}),
+    state: checkState(checksOf(scenes[0]).report), checks: listed.map(checkRow),
   };
 }
 
-export const reportText = test => JSON.stringify(report(test), null, 2);
+export const reportText = (test, only) => JSON.stringify(report(test, only), null, 2);
 
-export const reports = () => [...new Set(game.scenes.map(testOf).filter(Boolean))].map(report);
+export const reports = () => [...new Set(game.scenes.map(testOf).filter(Boolean))].map(test => report(test));

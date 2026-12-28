@@ -68,6 +68,14 @@ jobs:
           done
 
       - run: npm ci
+
+      # Ahead of the tests, so they run on the panel that ships. A failed upgrade stops the release: the lockfile's
+      # foundry-test can be older than the committed panel, and copying from it would ship an older one.
+      - name: Refresh the checks panel
+        run: |
+          npx foundry-test upgrade
+          npx foundry-test panel --out checks/panel
+
       - run: npx playwright install --with-deps chromium
       - run: npm test
 

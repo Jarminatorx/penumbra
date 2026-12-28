@@ -12,7 +12,12 @@ function keep(test, key, value) {
   localStorage.setItem(KEPT(), JSON.stringify(kept));
 }
 
-const settingOf = key => game.settings.get(...splitKey(key));
+const isRegistered = key => game.settings.settings.has(key);
+
+function settingOf(key) {
+  if (!isRegistered(key)) throw new Error(`there is no setting "${key}". Turn on the module "${splitKey(key)[0]}"`);
+  return game.settings.get(...splitKey(key));
+}
 
 async function setSetting(scene, { key, value }) {
   const before = settingOf(key);
@@ -26,8 +31,8 @@ export async function putSettingsBack() {
   const kept = keptSettings();
   if (!kept) return false;
   const entries = Object.entries(kept.settings);
-  const waiting = entries.filter(([key]) => !game.settings.settings.has(key));
-  const changed = entries.filter(([key, value]) => game.settings.settings.has(key) && settingOf(key) !== value);
+  const waiting = entries.filter(([key]) => !isRegistered(key));
+  const changed = entries.filter(([key, value]) => isRegistered(key) && settingOf(key) !== value);
   for (const [key, value] of changed) await game.settings.set(...splitKey(key), value);
   if (waiting.length) localStorage.setItem(KEPT(), JSON.stringify({ ...kept, settings: Object.fromEntries(waiting) }));
   else localStorage.removeItem(KEPT());
@@ -115,6 +120,9 @@ const actionsOf = (scene, index) => [...checksOf(scene).baseline, ...(index === 
 const changesOnReload = action => action.do === "setting" && action.reload === true && settingOf(action.key) !== action.value;
 
 export const needsReload = (scene, index) => actionsOf(scene, index).some(changesOnReload);
+
+/** Whether the world has every setting a check changes: a module that is off registers none. */
+export const hasSettings = (scene, index) => actionsOf(scene, index).every(action => action.do !== "setting" || isRegistered(action.key));
 
 /** Change the settings that take effect on reload, and leave the rest of the setup for after it. */
 export async function switchForReload(scene, index) {

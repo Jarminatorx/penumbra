@@ -57,8 +57,8 @@ async function close(page, sheet) {
 }
 
 async function type(sheet, name, value) {
-  const named = sheet.locator(`[name="${name}"]`).first(), inner = named.locator('input[type="number"]');
-  const field = (await inner.count()) ? inner.first() : named;
+  const named = sheet.locator(`[name="${name}"]`).first();
+  const field = (await named.isHidden()) ? named.locator('xpath=..').locator('.panel-wbox, .pn-wbox') : named;
   await field.fill(String(value));
   await field.press('Tab');
 }
@@ -291,4 +291,31 @@ test.describe('beside Tagger', () => {
       if (switched) await setActive(gmPage, false);
     }
   });
+});
+
+test('every number of Foundry\'s own drags, its range pickers are sliders, and a drag saves once', async ({ gmPage }) => {
+  const sheet = await open(gmPage);
+  const numbers = await sheet.evaluate((root) => {
+    const own = [...root.querySelectorAll('input[type="number"][name], range-picker[name]')].filter((el) => e2e.light.schema.getField(el.getAttribute('name')));
+    return { pickers: root.querySelectorAll('range-picker').length, missed: own.filter((el) => !el.hasAttribute('data-panel-number')).map((el) => el.name), twice: own.filter((el) => el.parentElement.querySelectorAll('input[type="range"]').length > 1).map((el) => el.name), alpha: own.some((el) => el.name === 'config.alpha' && el.hidden), dim: own.some((el) => el.name === 'config.dim' && !el.hidden) };
+  });
+  expect(numbers).toEqual({ pickers: 0, missed: [], twice: [], alpha: true, dim: true });
+  await gmPage.evaluate(() => {
+    e2e.writes = [];
+    e2e.watching = Hooks.on('updateAmbientLight', (_, { _id, ...changes }) => e2e.writes.push(foundry.utils.flattenObject(changes)));
+  });
+  for (const [name, box] of [['config.dim', sheet.locator('[name="config.dim"]')], ['config.alpha', sheet.locator('[name="config.alpha"]').locator('xpath=..').locator('.panel-wbox')]]) {
+    await box.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await box.boundingBox();
+    await gmPage.mouse.move(x + width / 2, y + height / 2);
+    await gmPage.mouse.down();
+    await gmPage.mouse.move(x + width / 2 + 24, y + height / 2, { steps: 6 });
+    expect(await gmPage.evaluate(() => e2e.writes)).toEqual([]);
+    await gmPage.mouse.up();
+    await expect.poll(() => gmPage.evaluate(() => e2e.writes.splice(0))).toEqual([{ [name]: Number(await box.inputValue()) }]);
+  }
+  await sheet.screenshot({ path: test.info().outputPath('light.png') });
+  await gmPage.evaluate(() => Hooks.off('updateAmbientLight', e2e.watching));
+  await close(gmPage, sheet);
+  await expect.poll(async () => (await saved(gmPage)).dim).toBe(6);
 });

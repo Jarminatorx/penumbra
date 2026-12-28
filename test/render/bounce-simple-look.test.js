@@ -10,7 +10,8 @@ import { beforeAll, describe, expect, test } from "vitest";
 import * as geo from "../../scripts/core/bounce/geometry.js";
 import { parallelLitPolygon } from "../../scripts/core/directional-geometry.js";
 import { simpleAreas, simpleLift, simpleGrid, nearness, halving, nearAtlas, doorGlows, areaAt, planByCells, litCells, areaCells, withinMap, tintMapRadius, SIMPLE, REACH } from "../../scripts/core/bounce/simple.js";
-import { simpleBuffers, TINT_CAP } from "../../scripts/core/bounce/mesh.js";
+import { simpleBuffers } from "../../scripts/core/bounce/mesh.js";
+import { NO_LIMIT } from "../../scripts/core/bounce/tint.js";
 import { raySweep } from "../bounce-scene.mjs";
 import { bigWalls } from "../bounce-big-scene.mjs";
 import { launchGL, newPage, serve, shotPath, writeDataUrl } from "./browser.mjs";
@@ -194,7 +195,7 @@ describe("bounce simple look on the big scene", () => {
         const litC = litCells(gr, [[0, 0, 1000, 0, 1000, 1000, 0, 1000]]), dark = litCells(gr, [shade]);
         for (let c = 0; c < litC.length; c++) if (dark[c]) litC[c] = 0;
         const m = withinMap(gr, { x: 500, y: 500, r: tintMapRadius(400, gr.cell) }, ids, { litC }), at2 = nearAtlas([m.data], gr);
-        const bf = simpleBuffers([{ polys: ar[0].polys, lift: 0.6, tint: [1, 1, 1], fade: [500, 500, 400, SIMPLE.tintFadeFrom], near: 1, areaId: 1, tile: 0, cap: TINT_CAP }], triangulate);
+        const bf = simpleBuffers([{ polys: ar[0].polys, lift: 0.6, tint: [1, 1, 1], fade: [500, 500, 400, SIMPLE.tintFadeFrom], near: 1, areaId: 1, tile: 0, ...NO_LIMIT }], triangulate);
         return page.evaluate(async ({ bf, nr, rect }) => {
           const { SIMPLE_VERT, SIMPLE_FRAG, SIMPLE_SEE_FRAG } = await pageImport("http://test/scripts/core/bounce/mesh.js");
           const r = new PIXI.Renderer({ width: 1000, height: 1000 });
