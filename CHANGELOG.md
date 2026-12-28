@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- **A token in a solid soft shadow is hidden.** With a wide bulb, a token right behind a pillar counted as lit. A token must now see 3% of the bulb, averaged over its space, and several lights add up. A token in a shadow's blurry edge still counts as lit.
+
 ## 2.9.0
 - Panel kit 4.2.0: rows and sections that the light window shows or hides slide open and shut. The window keeps its height and scrolls to reach them.
 - Panel kit 4.3.0: Foundry's own numbers in the light window drag sideways, and its range pickers are the kit's slider and box. A drag on a number box or a dial saves once, on release.

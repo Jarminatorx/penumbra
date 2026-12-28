@@ -173,6 +173,7 @@ effects/soft-shadows/
   mask.js         updateMask, draw queue, handover
   mask-shader.js  the mask patch and its uniforms
   detection.js    lit shape, detection shape, the lit test, testInsideLight
+  token-light.js  how much of the bulbs a token sees, and whether shade hides it
   vision.js       soft vision edge, revealEyes
   overlays.js     bulb rings, visualize, debug sprites
   diagnose.js

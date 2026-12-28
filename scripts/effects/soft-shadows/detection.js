@@ -5,11 +5,11 @@ import { litShare } from "../../core/soft-shadows/geometry.js";
 import { roofOver } from "../../core/soft-shadows/roofs.js";
 import { pxPerUnit, gridSize } from "../../host/scene/canvas.js";
 import { sourceRadius, lightSources } from "../../host/scene/lights.js";
-import { tokenHeight as tokenHeightOf } from "../../host/walls/heights.js";
 import { describeLight, descriptorOf } from "../../light/descriptor.js";
 import { shapeLike } from "../../light/shape/polygon.js";
 import { softSpec } from "./spec.js";
 import { KEY, lightState, perf, recordShape } from "./state.js";
+import { eyeOf, shadeHides, tokenAt } from "./token-light.js";
 import { later } from "../../host/frame/schedule.js";
 
 // api.softShadows.lowWallLog(true) logs each lit test that lands in a low-wall shadow.
@@ -22,19 +22,8 @@ let askedElevation = null;
 // Foundry tests a token at its elevation plus half its height; the eye is the token's elevation plus its full height.
 export function eyeAt(x, y, elevation) {
   if (!Number.isFinite(elevation)) return undefined;
-  const dist = Number(canvas?.dimensions?.distance) || 5;
-  for (const t of canvas?.tokens?.placeables ?? []) {
-    const d = t?.document;
-    if (!d) continue;
-    const w = t.w ?? (Number(d.width) || 1) * gridSize(), h = t.h ?? (Number(d.height) || 1) * gridSize();
-    if (x < d.x - 0.5 || y < d.y - 0.5 || x > d.x + w + 0.5 || y > d.y + h + 0.5) continue;
-    const base = Number(d.elevation) || 0;
-    const tall = tokenHeightOf(d);
-    const span = Math.max(tall, Math.max(Number(d.width) || 1, Number(d.height) || 1) * dist);
-    if (elevation < base - 1e-6 || elevation > base + span + 1e-6) continue;
-    return base + tall;
-  }
-  return elevation;
+  const token = tokenAt(x, y, elevation);
+  return token ? eyeOf(token) : elevation;
 }
 export function lowWallHides(test, x, y, passed) {
   if (!test || !test(x, y)) return false;
@@ -69,25 +58,34 @@ export function lowShadowTest(src) {
   return lit ? (x, y, z) => !(lit(x, y, z) > SHADOW_SHARE) : null;
 }
 
-// Detection uses the bulb's reach: a token in a penumbra is revealed, a token in an umbra stays hidden.
+// Runs `ask` with each softened light's shape swapped for shapeFor(its state).
+function withShapes(shapeFor, ask) {
+  const swapped = [];
+  for (const src of lightSources()) {
+    const shape = src?.[KEY]?.detectShape && shapeFor(src[KEY]);
+    if (!shape || src.shape === shape) continue;
+    swapped.push([src, src.shape]);
+    src.shape = shape;
+  }
+  try { return ask(); }
+  finally { for (const [src, wide] of swapped) src.shape = wide; }
+}
+
+// Detection uses the bulb's reach: a token in a penumbra is revealed, one in an umbra, or that sees too little of any bulb, stays hidden.
 export function patchDetection(host) {
   const withDetectShapes = function (wrapped, ...args) {
     // The elevation arrives on the point, or as the next argument: a number or { elevation }.
     const p = args[0], o = args[1];
     const outer = askedElevation;
     askedElevation = Number.isFinite(p?.elevation) ? p.elevation : Number.isFinite(o) ? o : Number.isFinite(o?.elevation) ? o.elevation : null;
-    const swapped = [];
-    for (const src of lightSources()) {
-      const detect = src?.[KEY]?.detectShape;
-      if (!detect || src.shape === detect) continue;
-      swapped.push([src, src.shape]);
-      src.shape = detect;
-    }
-    try { return wrapped(...args); }
-    finally {
-      for (const [src, wide] of swapped) src.shape = wide;
-      askedElevation = outer;
-    }
+    try {
+      const lit = withShapes(st => st.detectShape, () => wrapped(...args));
+      // With a condition Foundry asks about chosen sources, not whether a token shows.
+      const token = lit && !o?.condition ? tokenAt(p.x, p.y, askedElevation ?? 0) : null;
+      if (!token || !shadeHides(token, litTest)) return lit;
+      // The softened lights leave it dark; any other light, or the scene's own, may still show it.
+      return withShapes(st => (st.noShape ??= shapeLike(st.hardShape, [])), () => wrapped(...args));
+    } finally { askedElevation = outer; }
   };
   host.wrap("foundry.canvas.groups.EffectsCanvasGroup.prototype.testInsideLight", withDetectShapes, "tokens anywhere in a soft light's radius count as lit");
   // Foundry looks along a line from a light's icon to the point, and a roof across it leaves the point unlit. The rays of
@@ -128,6 +126,7 @@ export function finishShapes(source, soft) {
   st.detectShape = null;
   st.emptyShape = null;
   st.wideShape = null;
+  st.noShape = null;
   st.shapeInfo = "hard";
   st.sweeps = [];
   st.spec = null;
@@ -265,7 +264,7 @@ function litShape(source, hard, spec) {
   c2.AddPaths(union, Clipper.PolyType.ptSubject, true);
   c2.AddPath(path(circle(x, y, r)), Clipper.PolyType.ptClip, true);
   c2.Execute(Clipper.ClipType.ctIntersection, clipped, NZ, NZ);
-  // Holes are umbra, which the mask keeps dark, so only the largest ring is kept.
+  // Holes are umbra, which the mask keeps dark, so only the largest ring is kept. A token in one is hidden by shadeHides.
   let best = null, bestArea = 0;
   for (const path of clipped) {
     const a = Math.abs(Clipper.Clipper.Area(path));

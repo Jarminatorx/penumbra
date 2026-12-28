@@ -38,7 +38,9 @@ A confirmed note needs no scene. Where one says its scene is owed, that is what 
 - **State:** Made in step 7; recommendation is to keep it. Confirmed by Jeremy on 2026-12-28.
 - **In plain terms:** A soft shadow has a dark middle and a blurred edge. For the rules (can this token be seen, is it lit), a point counts as in shadow only in the dark middle, where under 2% of the lamp's bulb is visible.
 - **Why:** Anything standing in the blurred edge is visibly lit on screen, so the rules agree with the picture. A higher figure would make tokens that look lit count as hidden.
-- **Scene owed.** It needs a token walked across a soft shadow edge and a button that reads whether the rules count it as lit, at 2% and at 10%. The figure is a constant in the code today, so the comparison needs a setting or a debug switch first.
+- **For a whole token, since 2026-12-28 (Jeremy's figure):** The detection shape is one outline without holes, so a solid shadow with light all round it, as a pillar casts from a wide bulb, counted as lit throughout, its middle too (measured in Foundry on the Question 22 scene). A token must now see 3% of the bulb, averaged over the part of its space within the light's radius (`LIT_SHARE` in `effects/soft-shadows/token-light.js`, 64 points). Softened lights' shares add up. How bright the light is there plays no part, so a token in the blurry edge is lit however far from the lamp. Lights with hard shadows and the scene's own light answer as Foundry has them, and Bounce and Shadow Tint reveal tokens by their own boxes.
+- **What else it changes:** a token that sees less than 3% is hidden wherever it stands. Against a rough stand-in for Foundry's five test points (the middle and four points a quarter of the way out), in random cramped rooms, that was 2% of the lit tokens with a small bulb and 4% with a wide one.
+- **Still open:** Jeremy wants a token in dim light marked with a status, with no new light control.
 
 ## 5. Ground bounces light when it sees at least half the bulb
 
@@ -59,6 +61,7 @@ A confirmed note needs no scene. Where one says its scene is owed, that is what 
 - **State:** Proposed, to be decided after step 12. Jeremy left it for later.
 - **In plain terms:** What a token can see and whether it is detected are worked out from separate shapes, swept nine times per light. The soft shadow mask already holds how lit every point is. The proposal is that vision and detection ask the mask.
 - **Why:** One source of truth, and nine sweeps fewer per light. The risk is the threshold in note 4: today any sight of the bulb counts as lit.
+- **Measured on 2026-12-28 in Jeremy's Foundry (2.9.0):** the nine sweeps take 1 ms of the 3.7 ms one light's refresh takes with 44 walls, 1 to 3 of 5 to 9 ms with 105 walls, and 15 of 64 ms with 3,000. They already run at most ten times a second for each light, and not at all for a light and walls that stand still. Soft vision uses the same shape, so nothing is saved until it moves over too.
 - **Scene owed** when the change is made: a pf2e scene with rules-based vision, before and after, and the frame cost.
 
 ## 8. One live preview for the light sheet

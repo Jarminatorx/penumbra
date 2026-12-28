@@ -556,9 +556,9 @@
             "title": "Question 22. The token in the wide bulb's shadow",
             "conditions": "The lamp's bulb is 2 squares wide, twice the pillar's width. Token A stands directly behind the pillar. You look through the Player POV token, which has no darkvision.",
             "you": "Look at token A and the floor under it. Then press the button to see the same place with a small bulb.",
-            "expect": "Token A's name shows, and its picture is almost as dark as the shadow it stands in. With the small bulb the shadow is wide and solid, and A is hidden, name and all.",
-            "pass": "Pass if A should show with the wide bulb: light from the bulb's sides reaches the edges of its square, and any light counts as lit.",
-            "fail": "You would have A hidden, because the shadow it stands in looks solid. Say in the note how much of its square should be lit before it shows.",
+            "expect": "Token A is hidden, name and all, with the wide bulb and with the small one. Now make the bulb wide again and drag A one square further from the pillar, along the shadow: it shows there.",
+            "pass": "Pass if A is hidden right behind the pillar and shows further down the shadow, where the light from the bulb's sides meets.",
+            "fail": "A shows right behind the pillar, or stays hidden where its floor looks lit. Say in the note which.",
             "setup": [
               {
                 "do": "setting",

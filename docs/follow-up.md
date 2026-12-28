@@ -16,7 +16,7 @@ Each check needs your leave to open the browser.
 ## Behaviour notes
 
 21. Jeremy answered the notes on 2026-12-28; each one's State says how. Notes 3 and 12 wait for him to try their scenes in Penumbra – Judgment Calls. Note 3 still owes a door module's shut door, which needs Slow Doors in the test world.
-22. **Found while building note 10's scene, left alone.** With Soft Shadows on and a wide bulb (size 2), a token directly behind a one-square pillar counts as lit, though the floor there draws as shadow. Soft Shadows counts a point as lit when any part of the bulb reaches it. Is that the rule you want for a shadow that looks solid? Jeremy decides by the scene "Question 22: a token behind a pillar, with a wide bulb" in Penumbra – Judgment Calls.
+22. **Answered on 2026-12-28.** With a wide bulb, a token directly behind a one-square pillar counted as lit: the detection shape is one outline, which can't leave out a shadow with light all round it. A token must now see 3% of the bulb, averaged over its space (`effects/soft-shadows/token-light.js`, behaviour note 4). Scene: "Question 22: a token behind a pillar, with a wide bulb" in Penumbra – Judgment Calls.
 
 ## Baselines: the quiet-machine runs of 2026-12-22
 
