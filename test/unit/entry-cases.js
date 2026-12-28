@@ -181,6 +181,7 @@ export function entryTests(mode = "on") {
         "penumbra.directional.enabled",
         "penumbra.volumes.enabled", "penumbra.volumes.thisClient", "penumbra.volumes.daylight", "penumbra.volumes.defaultOn", "penumbra.volumes.look",
         "penumbra.bounce.enabled", "penumbra.bounce.directional", "penumbra.bounce.spot", "penumbra.bounce.point", "penumbra.bounce.tokens", "penumbra.bounce.strength", "penumbra.bounce.spread", "penumbra.bounce.dimFrom", "penumbra.bounce.sliders",
+        "penumbra.general.dimStatus",
         // Hidden, so their place shows nowhere.
         "penumbra.migration", "penumbra.migrationVolumes"
       ]);

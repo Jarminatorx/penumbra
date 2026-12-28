@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- **Tokens in dim light can carry a "Dim light" status.** Switch on "Mark tokens in dim light" in the world settings. Past a light's Bright circle is dim, soft shadows lower the light, and overlapping lights add up. The status is a real effect on the actor, which other modules and macros can read as `dimLight`; it changes no rolls by itself.
+
 ## 2.10.0
 - **A token in a solid soft shadow is hidden.** With a wide bulb, a token right behind a pillar counted as lit. A token must now see 3% of the bulb, averaged over its space, and several lights add up. A token in a shadow's blurry edge still counts as lit.
 

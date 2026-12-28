@@ -78,7 +78,7 @@ The layout is shared with Slow Doors and Wall Profile (decided 2026-12-20, under
 | `core/` | `bounce/`, `gobo/` and `soft-shadows/` (each feature's maths), the spot, directional and volume geometry files, `polygon`, `frame-map`, `light-keys`, colour and brightness maths, `spanCover`, the flag schema (defaults and normalisers for every key), GLSL source and shared snippets, `report` | none |
 | `host/` | The services listed below, in `lifecycle/`, `settings/`, `frame/`, `render/`, `scene/` and `walls/` | `game`, `canvas`, `CONFIG`, `foundry`, `Hooks`, `PIXI` |
 | `light/` | `types/` (point and elevated, spot, directional, and what they share), `gobo/` (settings, textures, the shader patch, motion, uniform values), `shape/` (the shape's polygon, hard cut and finish, the mask service), `animate/` (motions, follow, live changes), `marker/` (what replaces Foundry's `controlIcon` for a spotlight or directional light, Visualize), `look/` (projection, Brightness 0, dark targets, another module's shade), the descriptor, the reading other modules get of a light, light names | as `host/` |
-| `effects/` | `soft-shadows/`, `bounce/`, `volumes/`, `exposure` | as `host/` |
+| `effects/` | `soft-shadows/`, `bounce/`, `volumes/`, `exposure`, `dim-status` | as `host/` |
 | `ui/` | `light-sheet/` (the Ambient Light window: its feature, sheet class, drawing of live edits, layout, type buttons, field menu, presets, macros, Gobo preview; the panel kit's session holds the edits), `canvas/` (snapping, Q / E, keybindings, the Lighting tools), `settings/` (the settings window, the performance panel), `sections/` (one sheet section per feature), `scene-config`, `panel` | as `host/`, plus `document` and the panel kit |
 
 ### Host services
@@ -155,7 +155,7 @@ export const feature = defineFeature({
 
 `defineFeature` throws for a member the contract lacks or one of the wrong type, and fills the members a part leaves out: a part with no `isActive` counts as active once its `init` has returned.
 
-`penumbra.js` holds the ordered list of these objects and nothing else: 29 parts. `host/lifecycle/start.js` runs the list. At Foundry's init every part registers its settings, then every part whose switch is on installs itself, both in the list's order. At ready each running part gives its API. A part that throws is reported, named in `api.status()`, and shown to the GM; the parts after it start.
+`penumbra.js` holds the ordered list of these objects and nothing else: 30 parts. `host/lifecycle/start.js` runs the list. At Foundry's init every part registers its settings, then every part whose switch is on installs itself, both in the list's order. At ready each running part gives its API. A part that throws is reported, named in `api.status()`, and shown to the GM; the parts after it start.
 
 The list's order is the order of every chain, because wraps, listeners, disposers and frame work all run in the order they were added. The first part to wrap a method is that method's outermost handler. `test/unit/entry-cases.js` snapshots each chain, so a change of the list's order shows as a changed snapshot.
 

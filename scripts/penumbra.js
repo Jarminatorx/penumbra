@@ -16,6 +16,7 @@ import { feature as spot } from "./light/types/spot/index.js";
 import { feature as directional } from "./light/types/directional/index.js";
 import { feature as volumes } from "./effects/volumes/index.js";
 import { feature as bounce } from "./effects/bounce/index.js";
+import { feature as dimStatus } from "./effects/dim-status.js";
 import { feature as elevated } from "./light/types/point/elevated.js";
 import { feature as brightnessOff } from "./light/look/brightness-off.js";
 import { feature as motion } from "./light/animate/motion.js";
@@ -51,6 +52,7 @@ start([
   directional,
   volumes,
   bounce,
+  dimStatus,
   elevated,
   brightnessOff,
   motion,

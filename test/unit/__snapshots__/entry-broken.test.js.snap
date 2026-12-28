@@ -11,6 +11,7 @@ exports[`settings and hooks > the files that listen for a drawn canvas, in the o
   "effects/bounce/index.js",
   "effects/bounce/index.js",
   "host/scene/surfaces.js",
+  "effects/dim-status.js",
   "light/animate/motion.js",
 ]
 `;
@@ -76,6 +77,7 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
     "effects/exposure.js",
     "effects/volumes/index.js",
     "effects/bounce/index.js",
+    "effects/dim-status.js",
   ],
   "penumbraDebug": [
     "effects/soft-shadows/index.js",
@@ -146,6 +148,9 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   ],
   "updateSetting": [
     "effects/bounce/index.js",
+  ],
+  "userConnected": [
+    "effects/dim-status.js",
   ],
   "wallProfile.defaultWallHeightChanged": [
     "host/walls/heights.js",
@@ -252,6 +257,7 @@ exports[`settings and hooks > the subscribers to each light, token and wall chan
   "createToken": [
     "volumes.order",
     "bounce.tokens",
+    "dimStatus.ask",
   ],
   "createWall": [
     "edgeClock.walls",
@@ -266,6 +272,7 @@ exports[`settings and hooks > the subscribers to each light, token and wall chan
   ],
   "deleteToken": [
     "bounce.tokens",
+    "dimStatus.gone",
     "follow.unlink",
   ],
   "deleteWall": [
@@ -316,6 +323,7 @@ exports[`settings and hooks > the subscribers to each light, token and wall chan
   "updateToken": [
     "softShadows.settings",
     "bounce.tokens",
+    "dimStatus.ask",
     "follow.token",
   ],
   "updateWall": [
@@ -356,6 +364,7 @@ exports[`settings and hooks > what is disposed of at canvas teardown, in order 1
   "spot.placement",
   "volumes",
   "bounce",
+  "dimStatus",
   "motion",
   "live",
   "follow",
