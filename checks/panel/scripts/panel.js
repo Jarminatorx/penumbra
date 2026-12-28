@@ -1,7 +1,7 @@
 import { redraw } from "./redraw.js";
 import { FLAG, NOTES, answerOf, checksOf, conditionsOf, entriesOf, isComplete, noteFor, noteOf, plays, shortName, shown, stateRows, tally, testOf, testScenes } from "./steps.js";
 import { hasSettings, keptSettings, needsReload, perform, putSettingsBack, runCode, setBack, setUp, switchForReload } from "./actions.js";
-import { clearAnswers, hidesComplete, restoreAnswers, setHidesComplete, updateChecks } from "./answers.js";
+import { clearAnswer, clearAnswers, hidesComplete, restoreAnswers, setHidesComplete, updateChecks } from "./answers.js";
 import { viewScene } from "./build.js";
 import { tests, viewTest } from "./browse.js";
 import { offer, running, panelHeld } from "./copies.js";
@@ -553,6 +553,7 @@ function panelClass() {
     /** Put the check back at its initial conditions, and leave its answer and note as they are. */
     async resetCheck(entry) {
       if (this.busy) return;
+      await clearAnswer(entry);
       await this.setCheck(entry, setBack);
     }
 

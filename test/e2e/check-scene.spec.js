@@ -94,6 +94,17 @@ test("the Bounce test's panel walks its scenes and sets each one up", async ({ g
   await expect(panel.locator('.gt-counts')).toHaveText('1 passed, 19 unanswered');
   const { checks } = await gmPage.evaluate(() => game.modules.get('guided-test').api.report());
   expect(checks.filter((c) => c.result !== 'unchecked')).toMatchObject([{ label: '3b', scene: 'Low wall in daylight', title: 'The lift turns with the light', conditions: expect.any(String), result: 'pass', note: 'It turns smoothly.' }]);
+
+  await show('3b', 'The lift turns with the light');
+  await panel.locator('.gt-press', { hasText: 'Turn the daylight by 45°' }).click();
+  await expect.poll(async () => (await state()).rotation).toBe(45);
+  await panel.locator('.gt-reset').click();
+  await settled('3b', 'The lift turns with the light');
+  expect(await state()).toMatchObject({ rotation: 0 });
+  await expect(panel.locator('.gt-verdict.active')).toHaveCount(0);
+  await panel.locator('.gt-picker').click();
+  await panel.locator('.gt-menu .gt-show', { hasText: 'Test results' }).click();
+  await expect(panel.locator('.gt-counts')).toHaveText('20 unanswered');
   expect(errors).toEqual([]);
 });
 

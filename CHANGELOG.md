@@ -6,6 +6,7 @@
 - **A Shadow Tint shows in the shadows alone.** A strong tint drew a coloured ring round the lamp's light, and with Lights add up it coloured the lit floor. It is now held to the brightness of the lamp's own light at each point, so strong tints are darker than before, most of all in the Dim part. A tint darker than the lamp's light keeps its strength, except in a spotlight's beam, where every tint fades with the beam.
 - **A debug switch for how often a sliding token's sight is worked out**, 30 or 10 times a second, for this client. It is there to compare the two.
 - **Two more guided checks in Judgment Calls:** a token sliding past narrow openings at each pace, and a token behind a pillar with a wide bulb.
+- **Reset Test takes the check's answer back**, so a check you reset counts as not done.
 
 ## 2.8.0
 - **An empty checkbox in the light window has an outline** in Foundry's dark theme.

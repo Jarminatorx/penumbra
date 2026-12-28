@@ -48,6 +48,9 @@ export async function restoreAnswers(test) {
   saveAnswers(test);
 }
 
+/** Take back one check's answer and what its commands printed. Its note stays on the scene, and comes back with that answer. */
+export const clearAnswer = ({ scene, index }) => updateChecks(scene, { results: { [index]: null }, outputs: { [index]: null } });
+
 /** Take back every answer of a test, with its notes and what its commands printed. */
 export async function clearAnswers(test) {
   await Scene.updateDocuments(testScenes(game.scenes, test).map(scene => {
