@@ -117,9 +117,9 @@
       },
       {
         title: "Note 3. A low box none of the light lands in", conditions: "The lamp is 8 ft up and its shadows have a blue tint. The box below it has 3 ft walls, and its near walls shade all of the floor inside.",
-        expect: "The floor inside the box is a faint, even blue, darker than the shadow on the box's far side. The pillar's inside stays black.",
-        pass: `A little of the tint falls in over walls lower than the lamp, more the lower they are. Walls as tall as the lamp or with no Top let none in. ${right}`,
-        fail: "The box's floor is black, or as blue as the shadow outside it.",
+        expect: "The floor inside the box is blue all over, nearly as strong as the shadow on the box's far side. The pillar's inside stays black.",
+        pass: `The tint falls in over walls lower than the lamp, more the lower they are. Walls as tall as the lamp or with no Top let none in. ${right}`,
+        fail: "The box's floor is black, or clearly darker than the shadow outside it.",
         setup: [...features(), AT_WALL], press: TINT_OFF
       },
       {

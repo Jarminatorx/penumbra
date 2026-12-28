@@ -1,12 +1,13 @@
 import * as geo from "../../core/bounce/geometry.js";
 import { edgeSeed } from "../../core/bounce/coverage.js";
 import { SIMPLE, REACH, areaCells, doorGap, doorGlows, halving, nearness, planByCells, simpleAreas, simpleGrid, simpleLift, strengthCurve, tintMapRadius, withinMap } from "../../core/bounce/simple.js";
-import { lowWalls, spillOver } from "../../core/bounce/spill.js";
+import { lowWalls, overDirectional, overLamp, spillOver } from "../../core/bounce/spill.js";
 import { NO_LIMIT, heldTint, shaderAttenuation } from "../../core/bounce/tint.js";
-import { FLAGS } from "../../core/flag-schema.js";
+import { FLAGS, normalAltitude } from "../../core/flag-schema.js";
 import { errorOnce } from "../../core/report.js";
 import { HEIGHT_EPS, spanCover } from "../../core/span-cover.js";
 import { typeInForce, sourceRadius } from "../../host/scene/lights.js";
+import { lightSurfaces } from "../../host/scene/surfaces.js";
 import { lightHeights } from "../../host/walls/heights.js";
 import { describeLight } from "../../light/descriptor.js";
 import { goboTint } from "../../light/gobo/textures.js";
@@ -15,7 +16,7 @@ import { bounceFlags, sceneLook, spreadOf } from "./config.js";
 import { setTargets } from "./draw.js";
 import { brightnessGain, colorOf, directionalLit, emitters, lampLitCells, landingCells, levelBottom, limitOf, poolMask, tintEmitters } from "./emitters.js";
 import { log, simpleState } from "./state.js";
-import { gridSize } from "../../host/scene/canvas.js";
+import { gridSize, pxPerUnit } from "../../host/scene/canvas.js";
 import { numberOr as num } from "../../../node_modules/panel-kit/lib/numbers.js";
 
 // The areas, grid and area ids, worked out again only when the walls or the scene change.
@@ -133,14 +134,25 @@ const liftFrom = (entries, tints) => (area, x, y) => {
   return lift > 0 ? { lift: Math.min(SIMPLE.cap, lift), tint: tint.map(v => v / lift), spread: spread / lift, dimShare: dim / lift } : null;
 };
 
-// A light's lifts, and what falls in over walls lower than it. A directional light has no height to hold a wall against.
+function overWalls(e) {
+  if (e.lightType !== "directional") return overLamp(lightHeights(e.source));
+  return overDirectional({ altitude: normalAltitude(describeLight(e.source).direction.altitude), floor: levelBottom(), k: pxPerUnit() });
+}
+
+// The lowest roof (a surface that stops light) over a point, Infinity for none; null for a level with no roof.
+function roofFinder() {
+  const floor = levelBottom(), roofs = lightSurfaces(canvas.level).filter(s => s.elevation > floor);
+  if (!roofs.length) return null;
+  return (x, y) => Math.min(Infinity, ...roofs.filter(s => geo.pointInPolygons(s.rings, x, y)).map(s => s.elevation));
+}
+
+// A light's lifts, and what falls in over the low walls round an area.
 function withSpill(e, entries, plan) {
-  if (e.lightType === "directional" || !entries.length) return entries;
-  const heights = lightHeights(e.source);
-  if (heights.z === null) return entries;
+  const over = entries.length ? overWalls(e) : null;
+  if (!over) return entries;
   const tk = performance.now();
-  plan.low ??= lowWalls({ grid: simpleState.grid, ids: simpleState.ids, walls: plan.walls });
-  const out = plan.low.length ? [...entries, ...spillOver({ entries, walls: plan.low, heights, areas: plan.areas, g: plan.g })] : entries;
+  plan.low ??= lowWalls({ grid: simpleState.grid, ids: simpleState.ids, walls: plan.walls, roofAt: roofFinder() });
+  const out = plan.low.length ? [...entries, ...spillOver({ entries, walls: plan.low, over, areas: plan.areas, g: plan.g })] : entries;
   plan.tm.spill = (plan.tm.spill ?? 0) + performance.now() - tk;
   return out;
 }

@@ -605,9 +605,10 @@ beforeAll(async () => {
         canvas.effects.lightSources.set(light.sourceId, light);
         const put = (id, ax, ay, bx, by) => canvas.edges.set(id, { id, type: "wall", a: { x: ax, y: ay }, b: { x: bx, y: by }, light: 20, direction: 0 });
         const box = (x, y) => { put("box0", x, y, x + 100, y); put("box1", x + 100, y, x + 100, y + 100); put("box2", x + 100, y + 100, x, y + 100); put("box3", x, y + 100, x, y); };
+        // Alpha is a sealed room's own channel; extract divides the others by it.
         const sealedAt = (x, y) => {
           const rt = api.maskFor(light), rect = api.maskRect(light), p = canvas.app.renderer.extract.pixels(rt);
-          return p[(Math.floor((y - rect[1]) / rect[3] * rt.height) * rt.width + Math.floor((x - rect[0]) / rect[2] * rt.width)) * 4 + 2] / 255;
+          return p[(Math.floor((y - rect[1]) / rect[3] * rt.height) * rt.width + Math.floor((x - rect[0]) / rect[2] * rt.width)) * 4 + 3] / 255;
         };
         const wait = ms => new Promise(done => setTimeout(done, ms));
         const P = soft._test.perf(), st = soft._test.stateOf;
@@ -615,18 +616,19 @@ beforeAll(async () => {
         const placed = sealedAt(-250, 250);
         box(-300, 260); init(); api.flush();
         const calls = canvas.perception.calls.length;
-        await wait(900); api.flush();
+        const fade = [];
+        for (let k = 0; k < 60; k++) { await wait(16); api.flush(); fade.push(sealedAt(-250, 310)); }
         const moved = sealedAt(-250, 310), seen = canvas.perception.calls.slice(calls).filter(c => c.refreshVision).length;
         const drawn = P.draws;
         await wait(700); api.flush();
-        out.settle = { placed, moved, seen, extraDraws: P.draws - drawn };
+        out.settle = { placed, moved, fade, seen, extraDraws: P.draws - drawn };
         // The box's left wall as a door hinged at its lower end, shut over a few steps with pauses shorter than the wait.
         const leaf = t => put("box3", -300, 360, -300 - 100 * Math.sin(t), 360 - 100 * Math.cos(t));
         leaf(1.5); settleEdges(); init(); api.flush();
         const open = sealedAt(-250, 310);
         let closedEarly = 0;
         for (const t of [1, 0.5, 0]) { leaf(t); init(); api.flush(); await wait(300); closedEarly = Math.max(closedEarly, sealedAt(-250, 310)); }
-        await wait(600); api.flush();
+        await wait(1000); api.flush();
         out.settle.door = { open, closedEarly, shut: sealedAt(-250, 310), base: !!st(light).baseRt };
         canvas.effects.lightSources.delete(light.sourceId);
         light.destroy();
@@ -679,6 +681,20 @@ beforeAll(async () => {
           three: plan(all(3)), four: plan(all(4)), six: plan(all(6)), level: plan(all(8)), taller: plan(all(20)), noTop: plan(all(Infinity)),
           oneSide: plan([Infinity, 3, Infinity, Infinity]), dim: plan(all(3), { dim: true }), dimTall: plan(all(8), { dim: true }), flat: plan(all(3), { elevation: 0 })
         };
+        // The same box under a directional light from the north, low enough that its walls shade all of the floor inside.
+        const { recordLightType, setTypeState } = await pageImport("http://t/scripts/light/descriptor.js");
+        const { DIRECTIONAL_TYPE } = await pageImport("http://t/scripts/light/types/directional/type.js");
+        recordLightType(DIRECTIONAL_TYPE);
+        const day = (top, altitude, roofs = []) => {
+          lamp.object.document.flags.penumbra.directional = { enabled: true, type: "directional", altitude };
+          lamp.object.document.flags.penumbra.lightType = "directional";
+          setTypeState(lamp.object, "directional", { rotation: 0, toLight: 270, altitude });
+          canvas.scene.getSurfaces = () => roofs;
+          const { tint, bounce } = plan(all(top));
+          return { tint, bounce };
+        };
+        const roof = { key: "roof", elevation: 9, region: { polygons: [new PIXI.Polygon([400, 800, 500, 800, 500, 900, 400, 900])], levels: [] } };
+        out.low.day = { three: day(3, 20), six: day(6, 20), noTop: day(Infinity, 20), roofed: day(3, 20, [roof]), type: (await pageImport("http://t/scripts/host/scene/lights.js")).typeInForce(lamp.object.document) };
         canvas.effects.lightSources.delete(lamp.sourceId); lamp.destroy();
         canvas.edges.clear();
         for (const [k, v] of saved.edges) canvas.edges.set(k, v);
@@ -822,6 +838,11 @@ describe("walls that have stopped", () => {
     expect(result.settle.moved).toBeGreaterThan(0.95);
     expect(result.settle.seen).toBe(1);
   });
+  test("the new state fades in, with no jump", () => {
+    const { fade } = result.settle, steps = fade.map((v, i) => v - (fade[i - 1] ?? 0));
+    expect(fade.filter(v => v > 0.05 && v < 0.95).length).toBeGreaterThan(3);
+    expect(Math.min(...steps)).toBeGreaterThanOrEqual(0);
+  });
   test("once still, the masks are left alone", () => {
     expect(result.settle.extraDraws).toBe(0);
   });
@@ -835,14 +856,16 @@ describe("walls that have stopped", () => {
 });
 
 describe("a box with low walls that none of the light lands in", () => {
-  test("some of the tint and the bounce outside falls in, more the lower the walls, evenly over the floor", () => {
+  test("the tint and the bounce outside fall in, more the lower the walls, evenly over the floor", () => {
     const { three, four, six } = result.low;
     for (const k of ["tint", "bounce", "inside"]) {
       expect(three[k], k).toBeGreaterThan(four[k]);
       expect(four[k], k).toBeGreaterThan(six[k]);
       expect(six[k], k).toBeGreaterThan(0.02);
     }
-    expect(three.inside).toBeLessThan(0.5 * three.beside);
+    expect(three.tint / 0.667, "walls well under half the lamp's height: close to the shade outside").toBeGreaterThan(0.8);
+    expect(three.inside).toBeLessThan(three.beside);
+    expect(six.tint / 0.667).toBeLessThan(0.5);
     expect(three.corner).toBe(three.inside);
     expect(three.pillar, "the full-height pillar").toBe(0);
   });
@@ -852,6 +875,15 @@ describe("a box with low walls that none of the light lands in", () => {
   test("one low side lets in a share of what four do", () => {
     const { oneSide, three } = result.low;
     expect(oneSide.tint / three.tint).toBeCloseTo(0.25, 2);
+  });
+  test("a directional light's falls in too, and not through a roof", () => {
+    const { three, six, noTop, roofed, type } = result.low.day;
+    expect(type).toBe("directional");
+    for (const k of ["tint", "bounce"]) {
+      expect(three[k], k).toBeGreaterThan(six[k]);
+      expect(six[k], k).toBeGreaterThan(0.05);
+      expect([noTop[k], roofed[k]], k).toEqual([0, 0]);
+    }
   });
   test("a token inside is seen only with a Dim light box on", () => {
     const { three, dim, dimTall } = result.low;

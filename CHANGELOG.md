@@ -7,8 +7,8 @@
 - **A debug switch for how often a sliding token's sight is worked out**, 30 or 10 times a second, for this client. It is there to compare the two.
 - **Two more guided checks in Judgment Calls:** a token sliding past narrow openings at each pace, and a token behind a pillar with a wide bulb.
 - **Reset Test takes the check's answer back**, so a check you reset counts as not done.
-- **A little light falls into a box with low walls.** Where the walls are lower than the lamp, some of its Shadow Tint and Bounce spills in, more the lower the walls are. Walls as tall as the lamp, or with no Top, keep the inside black. Tokens inside are revealed only with the light's Dim light boxes on.
-- **A closed box whose walls moved goes dark inside again by itself.** It stayed lit until a light was changed. The same goes for a room that a door shuts.
+- **Light falls into a box with low walls.** Where a lamp stands higher than the walls, its Shadow Tint and Bounce spill in. Very low walls let in almost all of the shade outside, and walls as tall as the lamp, or with no Top, keep the inside black. A directional light spills in by the length of the walls' shadows against the box's width. A roof keeps it out. Tokens inside are revealed only with the light's Dim light boxes on.
+- **A closed box whose walls moved goes dark inside again by itself.** It stayed lit until a light was changed. The same goes for a room that a door shuts. The change fades in.
 
 ## 2.8.0
 - **An empty checkbox in the light window has an outline** in Foundry's dark theme.
