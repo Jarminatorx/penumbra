@@ -3,10 +3,11 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { simpleState } from "../../scripts/effects/bounce/state.js";
 import { simpleLitAt } from "../../scripts/effects/bounce/rules.js";
+import { NO_LIMIT, lightLimit } from "../../scripts/core/bounce/tint.js";
 
 let from;
 const area = { polys: [] };
-const entry = more => ({ area, lift: 0.3, dim: true, fade: [0, 0, 0, 0], ...more });
+const entry = (more = {}) => ({ area, lift: 0.3, dim: true, fade: [0, 0, 0, 0], ...(more.isTint && NO_LIMIT), ...more });
 
 beforeEach(() => {
   from = 0.01;
@@ -36,6 +37,14 @@ describe("a token in lifted shade", () => {
     from = 0.15;
     simpleState.entries = [entry({ isTint: true, fade: [100, 500, 500, 0.8] })];
     expect([300, 500, 580, 700].map(x => simpleLitAt(x, 500))).toEqual([true, true, false, false]);
+  });
+  test("a tint counts for no more than its light at that distance", () => {
+    const limit = lightLimit({ ratio: 0.5, attenuation: 0, dim: 0.25, scale: 1, level: 1, dark: 0 });
+    simpleState.entries = [entry({ isTint: true, lift: 0.9, fade: [100, 500, 800, 0.8], ...limit })];
+    from = 0.5;
+    expect([300, 700].map(x => simpleLitAt(x, 500))).toEqual([true, false]);
+    from = 0.2;
+    expect(simpleLitAt(700, 500)).toBe(true);
   });
   test("at 0, shade too dark to show still reveals nobody", () => {
     from = 0;

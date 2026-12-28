@@ -1,7 +1,7 @@
 import * as geo from "../../core/bounce/geometry.js";
 import { edgeSeed } from "../../core/bounce/coverage.js";
-import { TINT_CAP } from "../../core/bounce/mesh.js";
 import { SIMPLE, REACH, areaCells, doorGap, doorGlows, halving, nearness, planByCells, simpleAreas, simpleGrid, simpleLift, strengthCurve, tintMapRadius, withinMap } from "../../core/bounce/simple.js";
+import { NO_LIMIT, heldTint, shaderAttenuation } from "../../core/bounce/tint.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { errorOnce } from "../../core/report.js";
 import { HEIGHT_EPS, spanCover } from "../../core/span-cover.js";
@@ -11,7 +11,7 @@ import { goboTint } from "../../light/gobo/textures.js";
 import { areaWalls, lightWalls, polySig, segInBox } from "./areas.js";
 import { bounceFlags, sceneLook, spreadOf } from "./config.js";
 import { setTargets } from "./draw.js";
-import { brightnessGain, colorOf, directionalLit, emitters, lampLitCells, landingCells, levelBottom, poolMask, tintEmitters } from "./emitters.js";
+import { brightnessGain, colorOf, directionalLit, emitters, lampLitCells, landingCells, levelBottom, limitOf, poolMask, tintEmitters } from "./emitters.js";
 import { log, simpleState } from "./state.js";
 import { gridSize } from "../../host/scene/canvas.js";
 import { numberOr as num } from "../../../node_modules/panel-kit/lib/numbers.js";
@@ -82,9 +82,10 @@ function planLight(e, plan) {
   return entries;
 }
 
-const tintEntry = (e, area, index, g) => ({ key: `tint|${e.key}|${index}`, light: `tint.${e.key}`, isTint: true, dim: e.dim === true, areaId: index + 1, polys: area.polys, lift: e.tint.lift, tint: e.tint.tint, fade: [0, 0, 0, 0], cap: TINT_CAP, area, squares: area.area / (g * g) });
+const tintEntry = (e, area, index, g) => ({ key: `tint|${e.key}|${index}`, light: `tint.${e.key}`, isTint: true, dim: e.dim === true, areaId: index + 1, polys: area.polys, lift: e.tint.lift, tint: e.tint.tint, fade: [0, 0, 0, 0], ...limitOf(e.source), area, squares: area.area / (g * g) });
 
-// Shadow Tint: a flat colour where a light reaches (a directional light's landing areas; a lamp's radius, round walls).
+// Shadow Tint: a colour where a light reaches (a directional light's landing areas; a lamp's radius, round walls), held under
+// the light's own light so that it shows in the shadows alone.
 // Look only, unless the light's own Dim light box for its tint is on (rules.js).
 function tintLight(e, plan) {
   const { g, areas, areaIndex } = plan;
@@ -100,7 +101,7 @@ function tintLight(e, plan) {
   // A spotlight tints only its beam's pool: its range covers the whole map.
   const mask = describeLight(e.source).pool ? poolMask(simpleState.grid, e.source, d.x, d.y, r) : null;
   // A point light's tint ends in a true circle; a spotlight's follows its beam.
-  const mapR = mask ? r : tintMapRadius(r, simpleState.grid.cell), fade = mask ? [0, 0, 0, 0] : [d.x, d.y, r, SIMPLE.tintFadeFrom];
+  const mapR = mask ? r : tintMapRadius(r, simpleState.grid.cell), fade = mask ? [0, 0, 0, 0] : [d.x, d.y, r, Math.min(SIMPLE.tintFadeFrom, 1 - shaderAttenuation(d.attenuation))];
   const m = withinMap(simpleState.grid, { x: d.x, y: d.y, r: mapR }, simpleState.ids, { litC, mask });
   simpleState.nearMaps.set(`tint.${e.key}`, m);
   return [...m.areas].filter(id => areas[id - 1])
@@ -108,8 +109,8 @@ function tintLight(e, plan) {
 }
 
 // An entry's lift at a point, faded by distance from its light and by its reach map.
-function entryLiftAt(e, x, y) {
-  let b = e.lift;
+export function entryLiftAt(e, x, y) {
+  let b = e.isTint ? heldTint(e, x, y) : e.lift;
   if (e.fade[2] > 0) {
     const t = Math.hypot(x - e.fade[0], y - e.fade[1]) / e.fade[2];
     const f = Math.min(1, Math.max(0, (t - e.fade[3]) / (1 - e.fade[3])));
@@ -144,7 +145,7 @@ function doorEntries(entries, doors, { areas, g, Clipper }, withTints) {
     .map(x => ({ ...x, light: `door.${x.door}`, dim: x.dimShare > 0, share: 0, squares: squares(x) }));
   if (!withTints) return glows;
   for (const x of doorGlows({ areas, doors, liftAt: liftFrom(entries, true), Clipper, g })) {
-    glows.push({ ...x, key: `tint|${x.key}`, light: `doortint.${x.door}`, isTint: true, cap: TINT_CAP, dim: x.dimShare > 0, share: 0, squares: squares(x) });
+    glows.push({ ...x, key: `tint|${x.key}`, light: `doortint.${x.door}`, isTint: true, ...NO_LIMIT, dim: x.dimShare > 0, share: 0, squares: squares(x) });
   }
   return glows;
 }

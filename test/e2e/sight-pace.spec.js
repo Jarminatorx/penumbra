@@ -4,13 +4,15 @@ const SCENE = '__e2e_penumbra_sight_pace';
 
 test.afterEach(async ({ gmPage }) => {
   await gmPage.evaluate(async (name) => {
+    await game.settings.set('penumbra', 'general.sightPace', '30');
     await Scene.deleteDocuments(game.scenes.filter((s) => s.name === name).map((s) => s.id));
   }, SCENE);
 });
 
-test('a sliding token works out its sight in some frames, and where it stops', async ({ gmPage }) => {
+for (const [pace, ms] of [['30', 30], ['10', 95]]) test(`a sliding token works out its sight ${pace} times a second at most, and where it stops`, async ({ gmPage }) => {
   test.setTimeout(120_000);
   await gmPage.waitForFunction(() => !canvas.loading && (canvas.ready || !game.scenes.viewed));
+  await gmPage.evaluate((pace) => game.settings.set('penumbra', 'general.sightPace', pace), pace);
   await gmPage.evaluate(async (name) => {
     let seed = 7;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -69,7 +71,7 @@ test('a sliding token works out its sight in some frames, and where it stops', a
   expect(slide.seenFrom.y).toBeCloseTo(slide.centre.y, 0);
   expect(slide.asked, 'every frame that moves the token asks for its sight').toBe(slide.updates);
   expect(slide.during, 'the sight is worked out on the way').toBeGreaterThan(1);
-  expect(slide.longestHeld, 'a frame goes without only within 30 ms of the last sight').toBeLessThan(30);
-  expect(slide.closest, 'two sights are at least 30 ms apart').toBeGreaterThanOrEqual(30);
+  expect(slide.longestHeld, `a frame goes without only within ${ms} ms of the last sight`).toBeLessThan(ms);
+  expect(slide.closest, `two sights are at least ${ms} ms apart`).toBeGreaterThanOrEqual(ms);
   expect(slide.failures).toEqual([]);
 });

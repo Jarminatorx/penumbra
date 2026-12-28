@@ -35,14 +35,16 @@ float penumbraSpot(vec2 uv) {
 }
 `;
 
-// How far a floor point lies inside the pool, 0–1: penumbraSpot's edge and range terms only.
+// How strong the beam is at a floor point, 0–1, as penumbraSpot draws it.
 export function spotPool(v, px, py) {
   const [lx, ly, lz] = v.spotLight, [ax, ay, az] = v.spotAxis;
   const dx = px - lx, dy = py - ly, dz = -lz;
   const len = Math.max(Math.hypot(dx, dy, dz), 1e-6);
   const c = (dx * ax + dy * ay + dz * az) / len;
   const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a || 1e-9))); return t * t * (3 - 2 * t); };
-  return ss(v.spotCosOuter, v.spotCosInner, c) * (1 - ss(0.9 * v.spotRange, v.spotRange, Math.hypot(px, py)));
+  const edge = ss(v.spotCosOuter, v.spotCosInner, c) * (1 - ss(0.9 * v.spotRange, v.spotRange, Math.hypot(px, py)));
+  const phys = Math.pow(v.spotTargetDist / len, 3);
+  return Math.min(1, edge * Math.pow(Math.max(c, 1e-4), v.spotDropoff) * (1 + (phys - 1) * v.spotFalloff));
 }
 
 const SPOT_UNIFORMS = () => ({

@@ -108,7 +108,7 @@ test('the Penumbra Test Scenes compendium holds its six tests, ready to walk', a
     const lost = buttons.flatMap(({ scene, side }) => side.actions.filter((a) => ['update', 'viewer', 'sheet'].includes(a.do) && !marked(scene, { type: a.type ?? 'Token', id: a.id })).map(() => `${scene.name}: ${side.label}`));
     return { scenes: scenes.length, spots, buttons: buttons.length, lost };
   }, IMPORTED);
-  expect(imported).toEqual({ scenes: 23, spots: [true, true, true, true, true, true, true], buttons: 106, lost: [] });
+  expect(imported).toEqual({ scenes: 25, spots: [true, true, true, true, true, true, true], buttons: 112, lost: [] });
   await gmPage.waitForFunction(() => !canvas.loading);
   await gmPage.evaluate(() => game.scenes.getName('Light at a moving door').view());
   const { panel, settled, show } = panelOf(gmPage);

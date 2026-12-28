@@ -1,11 +1,13 @@
 import { errorOnce } from "../../core/report.js";
 import { defineFeature } from "../lifecycle/feature.js";
+import { getSetting } from "../settings/values.js";
 
 // Foundry works out a sliding token's sight in every frame; here about 30 times a second, and once more when the slide ends.
 // The pace is the same at every Quality: Foundry explores only what a worked-out sight covers, so a slower pace leaves gaps.
 const TOKEN = "foundry.canvas.placeables.Token.prototype";
-// Just under two frames at 60 fps, so a frame that comes a little early still counts as the second.
-const SIGHT_MS = 30;
+// Just under two frames and six at 60 fps, so a frame that comes a little early still counts as the last.
+const SIGHT_MS = { 30: 30, 10: 95 };
+const sightMs = () => SIGHT_MS[getSetting("general.sightPace")] ?? SIGHT_MS[30];
 
 const lastAt = new WeakMap();
 const held = new Set();
@@ -36,7 +38,7 @@ function init(host) {
 
   host.wrap(`${TOKEN}.initializeSources`, function (wrapped, ...args) {
     const now = performance.now();
-    if (updating === this && now - (lastAt.get(this) ?? -Infinity) < SIGHT_MS) {
+    if (updating === this && now - (lastAt.get(this) ?? -Infinity) < sightMs()) {
       held.add(this);
       catchUp.start();
       return undefined;

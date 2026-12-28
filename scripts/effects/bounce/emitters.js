@@ -1,5 +1,6 @@
 import { coverage } from "../../core/bounce/coverage.js";
 import { litCells, tintLift } from "../../core/bounce/simple.js";
+import { beamShare, lightLimit, lowestNearby, shaderAttenuation } from "../../core/bounce/tint.js";
 import { parallelLitPolygon } from "../../core/directional-geometry.js";
 import { airColor } from "../../core/light-color.js";
 import { directionalLanding } from "../../core/bounce/roof-landing.js";
@@ -8,7 +9,7 @@ import { brightnessScale, luminosityOf } from "../../host/render/brightness.js";
 import { pxPerUnit } from "../../host/scene/canvas.js";
 import { lightSurfaces } from "../../host/scene/surfaces.js";
 import { floorOf } from "../../host/walls/heights.js";
-import { emits, isGlobalLight, typeInForce, lightSources } from "../../host/scene/lights.js";
+import { emits, isGlobalLight, typeInForce, lightSources, sourceRadius } from "../../host/scene/lights.js";
 import { shinesThrough } from "../../host/walls/occluders.js";
 import { describeLight } from "../../light/descriptor.js";
 import { maskService } from "../../light/shape/mask-service.js";
@@ -53,6 +54,16 @@ export function tintEmitters() {
     out.push({ ...e, lightType, tint: t, dim: maskService().tintIsDim(source) });
   }
   return out;
+}
+
+const levelsOf = source => {
+  const v = Math.min(1, Math.max(0, Number(luminosityOf(source)) || 0));
+  return { dim: canvas.environment.weights.dim, scale: Math.min(1, 2 * v), level: brightnessScale(v), dark: Math.max(...canvas.colors.ambientDarkness.rgb) };
+};
+// The most a light's Shadow Tint may show: the light's own light, by its zones, Attenuation and Brightness.
+export function limitOf(source) {
+  const d = source.data ?? {}, r = sourceRadius(source);
+  return lightLimit({ ...levelsOf(source), ratio: r > 0 ? (Number(d.bright) || 0) / r : 1, attenuation: shaderAttenuation(d.attenuation) });
 }
 
 // The lights that bounce on the viewed level, as { key, lightType, doc, source, light }: Ambient lights with Bounce on, and
@@ -113,18 +124,18 @@ export function directionalLit(e, { stale = false, onKept = () => {} } = {}) {
   return polys;
 }
 
-// A spotlight's pool per grid cell (0–1, at the cells' middles; only those within r of the lamp), or null.
+// How much of its limit a spotlight's Shadow Tint may show in each grid cell, by the beam's strength there (0 past r of the lamp), or null.
 export function poolMask(grid, source, x, y, r) {
   const at = describeLight(source).pool();
   if (!at) return null;
-  const n = grid.w * grid.h, out = new Float32Array(n), c = grid.cell;
+  const n = grid.w * grid.h, out = new Float32Array(n), c = grid.cell, { dim, scale, dark } = levelsOf(source), z = source.data.bright > 0 ? 1 : dim;
   const i0 = Math.max(0, Math.floor((x - r - grid.rect.x) / c)), i1 = Math.min(grid.w - 1, Math.ceil((x + r - grid.rect.x) / c));
   const j0 = Math.max(0, Math.floor((y - r - grid.rect.y) / c)), j1 = Math.min(grid.h - 1, Math.ceil((y + r - grid.rect.y) / c));
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const v = at(grid.rect.x + (i + 0.5) * c, grid.rect.y + (j + 0.5) * c);
-    out[j * grid.w + i] = Number.isFinite(v) ? v : 0;
+    out[j * grid.w + i] = Number.isFinite(v) ? beamShare(v, { scale, dark, z }) : 0;
   }
-  return out;
+  return lowestNearby(out, grid.w, grid.h);
 }
 
 // The share of each cell a directional light lands on, from its landing area: a narrowing beam dims bit by bit.

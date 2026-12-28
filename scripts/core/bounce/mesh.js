@@ -1,5 +1,6 @@
 import * as geo from "./geometry.js";
 import { LINE_REACH, SIMPLE } from "./simple.js";
+import { HELD_TINT_GLSL } from "./tint.js";
 import { meshVert } from "../glsl.js";
 import { fromPath, offset, toPath } from "../polygon.js";
 import { errorOnce } from "../report.js";
@@ -121,7 +122,7 @@ varying float vLift;
 varying vec4 vFade;
 varying vec4 vFlags;
 varying vec4 vOwn;      // 0.53.4: a lamp's own light: its middle, bright and dim radius (px; dim 0: even, a directional light)
-varying float vCap;     // 0.53.4: the most its bounce may lift there, × its own light (0: no cap; TINT_CAP: a Shadow Tint)
+varying float vCap;     // 0.53.4: the most its bounce may lift there, × its own light (0: no cap; below 0: a Shadow Tint, and vOwn is tint.js's)
 // A light's own light at this point, 0-1 of its bright zone: 1 there, half in its dim zone, fading at its edge.
 float ownLight() {
   if (vOwn.w <= 0.0) return 1.0;
@@ -129,7 +130,7 @@ float ownLight() {
   float l = br > 0.0 ? mix(1.0, 0.5, smoothstep(br * 0.85, br * 1.15 + 1.0, d)) : 0.5;
   return l * (1.0 - smoothstep(vOwn.w * 0.8, vOwn.w, d));
 }
-uniform sampler2D uNear;   // each light's reach map, a tile each (R near, G walls, B area); NEAREST
+${HELD_TINT_GLSL}uniform sampler2D uNear;   // each light's reach map, a tile each (R near, G walls, B area); NEAREST
 uniform vec4 uNearRect;    // a tile's world rect
 uniform vec2 uNearSize;    // a tile's cells
 uniform vec3 uNearAtlas;   // the atlas's texels (w, h) and tiles per row
@@ -195,7 +196,7 @@ float simpleLift() {
   // the scene's width in open ground, so leaving before the texture reads is most of its cost.
   if (vCap > 0.0 && vOwn.w > 0.0 && distance(vWorld, vOwn.xy) >= vOwn.w) return 0.0;
   if (vFade.z > 0.0 && distance(vWorld, vFade.xy) >= vFade.z) return 0.0;
-  float b = vLift;
+  float b = vCap < 0.0 ? min(vLift, tintLimit()) : vLift;
   if (vFade.z > 0.0) b *= 1.0 - smoothstep(vFade.w, 1.0, distance(vWorld, vFade.xy) / vFade.z);
   // Reach: this light's own map (its Spread already in it).
   if (vFlags.x > 0.0) b *= pow(max(nearAt(vWorld, vFlags.z), 0.0), vFlags.x);
@@ -210,13 +211,12 @@ uniform vec3 uBright;
 uniform float uAdd;        // lights adding up: drawn again as the companion, its share x this
 void main() {
   float b = simpleLift();
+  // A Shadow Tint is no light: added over the others, it would colour the lit floor.
+  if (uAdd > 0.0 && vCap < 0.0) b = 0.0;
   vec3 c = mix(uDark, uBright * vTint, b);
   if (uAdd > 0.0) c = clamp(max(c - uDark, vec3(0.0)) / max(vec3(1.0) - uDark, vec3(1e-3)), 0.0, 1.0) * uAdd;
   gl_FragColor = vec4(max(c, vec3(0.0)), 1.0);
 }`;
-
-// A Shadow Tint's `cap`: no cap on its lift, and its own rule for seeing (SIMPLE_SEE_FRAG).
-export const TINT_CAP = -1;
 
 // How seen a lifted point is: its lift × this, so fully seen from a lift of 1 / SEE_GAIN up.
 export const SEE_GAIN = 40;
@@ -225,8 +225,9 @@ export const SEE_GAIN = 40;
 // as lit for what players see and explore.
 export const SIMPLE_SEE_FRAG = `${LIFT_FRAG}void main() {
   float b = simpleLift(), seen = clamp(b * ${SEE_GAIN.toFixed(1)}, 0.0, 1.0);
-  // A Shadow Tint (cap TINT_CAP) is seen as strongly as it shows: held fully seen to its end, it left a ring of bare floor.
-  if (vCap < 0.0) seen = min(seen, b / max(vLift, 1e-4));
+  // A Shadow Tint is seen out to where its light's edge fades: held fully seen to its end, it left a ring of bare floor.
+  // A spotlight's has no circle: its beam dims it far inside the pool, where the floor is still seen.
+  if (vCap < 0.0) seen = min(seen, b / max(min(vLift, tintLimit()), 1e-4) * (vFade.z > 0.0 ? 1.0 : 4.0));
   // Fully seen until the lift is almost nothing (0.51.5: from 1/8 before; Foundry's fog ends where seeing does, a
   // hard, blobby edge in dim shade): the shade has faded to black by the time the fog takes over.
   // Times the lift's seen share, which fades with a lift that comes or goes.
