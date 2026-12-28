@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.9.0
 - Panel kit 4.2.0: rows and sections that the light window shows or hides slide open and shut. The window keeps its height and scrolls to reach them.
 - Panel kit 4.3.0: Foundry's own numbers in the light window drag sideways, and its range pickers are the kit's slider and box. A drag on a number box or a dial saves once, on release.
 - **A Shadow Tint shows in the shadows alone.** A strong tint drew a coloured ring round the lamp's light, and with Lights add up it coloured the lit floor. It is now held to the brightness of the lamp's own light at each point, so strong tints are darker than before, most of all in the Dim part. A tint darker than the lamp's light keeps its strength, except in a spotlight's beam, where every tint fades with the beam.
