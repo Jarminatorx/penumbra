@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Panel kit 4.2.0: rows and sections that the light window shows or hides slide open and shut. The window keeps its height and scrolls to reach them.
+
 ## 2.8.0
 - **An empty checkbox in the light window has an outline** in Foundry's dark theme.
 - **An open window follows a change of Foundry's theme.** Its labels and its pinned top and bottom kept the old theme's colours.
