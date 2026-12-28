@@ -98,14 +98,19 @@
 .gt-fold summary { line-height: 1.7rem; }
 .gt-fold .gt-row:first-of-type { margin-top: 0.4rem; }
 .gt-drawer-slot { position: relative; height: 2.6rem; margin: -0.7rem -1.1rem 0; }
-.gt-drawer { position: absolute; z-index: 1; bottom: 0; left: 0; right: 0; background: #111016; border-bottom: 1px solid rgba(255, 255, 255, 0.14); interpolate-size: allow-keywords; transition: box-shadow 0.22s; }
-.gt-drawer[open] { box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.14), 0 -12px 24px rgba(0, 0, 0, 0.45); }
+.gt-drawer { position: absolute; z-index: 1; bottom: 0; left: 0; right: 0; background: #111016; border-bottom: 1px solid rgba(255, 255, 255, 0.14); transition: box-shadow 0.22s; }
+.gt-drawer:has(> [open]) { box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.14), 0 -12px 24px rgba(0, 0, 0, 0.45); }
+.gt-drawer details { interpolate-size: allow-keywords; }
 .gt-drawer summary { padding: 0 1.1rem; line-height: calc(2.6rem - 1px); }
-.gt-drawer::details-content { height: 0; overflow: clip; transition: height 0.22s ease-out, content-visibility 0.22s allow-discrete; }
-.gt-drawer[open]::details-content { height: auto; }
+.gt-drawer details::details-content { height: 0; overflow: clip; transition: height 0.22s ease-out, content-visibility 0.22s allow-discrete; }
+.gt-drawer details[open]::details-content { height: auto; }
 .gt-panel .gt-drawer p { max-height: 40cqh; overflow-y: auto; padding: 0.1rem 1.1rem 0.8rem; user-select: text; }
-.gt-wrong { position: absolute; top: 0.5rem; right: 1.1rem; border-color: var(--gt-fail); }
-@media (prefers-reduced-motion: reduce) { .gt-drawer, .gt-drawer::details-content { transition: none; } }
+.gt-drawer-buttons { position: absolute; top: 0.5rem; right: 1.1rem; display: flex; gap: 0.5rem; }
+.gt-wrong { border-color: var(--gt-fail); }
+.gt-drawer details:not([open]) + .gt-drawer-buttons .gt-wrong { display: none; }
+.gt-panel .gt-reset { background: none; border-color: transparent; opacity: 0.8; }
+.gt-panel .gt-reset:is(:hover, :focus-visible) { background: var(--button-hover-background-color); opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .gt-drawer, .gt-drawer details::details-content { transition: none; } }
 .gt-note-box { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; margin-left: 2.3rem; }
 .gt-small { width: auto; height: auto; min-height: 1.6rem; padding: 0 0.6rem; font-size: 14px; }
 .gt-answer { display: flex; flex-direction: column; gap: 0.4rem; min-width: 0; }
