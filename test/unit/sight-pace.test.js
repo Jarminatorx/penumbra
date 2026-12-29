@@ -7,10 +7,10 @@ const host = fakeHost();
 feature.init(host);
 const frame = host.installed.frames["sightPace.catchUp"];
 
-let now, token, pace;
+let now, token, level;
 beforeEach(() => {
-  pace = "30";
-  globalThis.game = { settings: { get: (_, key) => (key === "general.sightPace" ? pace : undefined) } };
+  level = "3";
+  globalThis.game = { settings: { get: (_, key) => (key === "general.quality" ? level : undefined) } };
   now = 1000;
   vi.spyOn(performance, "now").mockImplementation(() => now);
   token = { x: 0, seenFrom: [], animationContexts: new Map([["move", {}]]), destroyed: false };
@@ -24,14 +24,12 @@ const slideTo = x => {
 };
 
 describe("a sliding token's sight", () => {
-  test("is worked out every second frame at 60 fps", () => {
-    for (let i = 0; i < 6; i++) { slideTo(i); now += 1000 / 60; }
-    expect(token.seenFrom).toEqual([0, 2, 4]);
-  });
-  test("is worked out every sixth frame at 60 fps with the pace at 10", () => {
-    pace = "10";
-    for (let i = 0; i < 13; i++) { slideTo(i); now += 1000 / 60; }
-    expect(token.seenFrom).toEqual([0, 6, 12]);
+  test("is worked out 20 to 50 times a second by Quality, at 60 and at 144 fps", () => {
+    for (const fps of [60, 144]) for (const [q, perSecond] of [["1", 20], ["2", 25], ["3", 30], ["4", 40], ["5", 50]]) {
+      level = q; token.seenFrom = []; now += 1000;
+      for (let i = 0; i < 4 * fps; i++) { slideTo(i); now += 1000 / fps; }
+      expect(Math.abs(token.seenFrom.length / 4 - perSecond), `Quality ${q} at ${fps} fps: ${token.seenFrom.length / 4}`).toBeLessThanOrEqual(perSecond * 0.1);
+    }
   });
   test("is worked out in every frame when frames are slow", () => {
     for (let i = 0; i < 4; i++) { slideTo(i); now += 50; }

@@ -193,11 +193,10 @@
   };
 
   // Nine rooms along a corridor, each behind a slit a fifth of a square wide and a square deep: a token passing one can
-  // see into its room for 0.4 squares. At six squares a second that is two looks at 30 a second, and at 10 often none.
+  // see into its room for 0.4 squares. At six squares a second that is a look at least at 20 a second, and at 10 often none.
   const SLITS = Array.from({ length: 9 }, (_, i) => 3 + 2 * i), HALF = 0.1;
   const gaps = (y, from, to) => [from, ...SLITS.flatMap(x => [x - HALF, x + HALF]), to].reduce((out, x, i, all) => (i % 2 ? [...out, wall(all[i - 1], y, x, y)] : out), []);
   const START = [1, 4], END = 20;
-  const pace = n => ({ do: "setting", key: "penumbra.general.sightPace", value: n });
   // canvas.fog.reset() only asks: the fog goes when the server answers every client, and the sight follows in the next frames.
   const clearFog = { do: "run", js: 'const cleared = new Promise(resolve => game.socket.once("resetFog", resolve)); await canvas.fog.reset(); await cleared; await new Promise(resolve => setTimeout(resolve, 300));' };
   const freshStart = [see(...START), clearFog, see(...START)];
@@ -214,23 +213,15 @@
       await scene.createEmbeddedDocuments("Wall", [...rooms, ...slits, ...gaps(4, 1, 21), wall(1, 5, 21, 5), wall(1, 4, 1, 5), wall(21, 4, 21, 5)]);
       await scene.createEmbeddedDocuments("Token", [viewer(...START)]);
     },
-    baseline: [pace("30")],
+    baseline: [],
     steps: [
       {
-        title: "Note 12. Sight 30 times a second", conditions: "The Player POV token stands at the left end of a corridor with nine rooms above it, each behind a narrow slit. Its sight is worked out 30 times a second as it slides, and the fog is clear.",
-        you: "Press the button and wait for the token to stop. Count the rooms with a strip of explored floor in them. Then press it again to put the token back.",
+        title: "Note 12. How often a sliding token looks", conditions: "The Player POV token stands at the left end of a corridor with nine rooms above it, each behind a narrow slit. As it slides, its sight is worked out 50 times a second at the highest Quality and 20 at the lowest. The fog is clear.",
+        you: "Press the button and wait for the token to stop. Count the rooms with a strip of explored floor in them. Then press it again to put the token back. To try the slowest, set Penumbra's Quality to Lowest.",
         expect: "Every one of the nine rooms has a strip of explored floor.",
         pass: `All nine rooms have one, on every try. ${right}`,
         fail: "Any room is left black, or the slide stutters.",
-        setup: [...features(), pace("30"), ...freshStart, AT_CORRIDOR], press: SLIDE
-      },
-      {
-        title: "Note 12. Sight 10 times a second", conditions: "The same corridor, with the token's sight worked out 10 times a second as it slides. The fog is clear.",
-        you: "Press the button and wait for the token to stop. Count the rooms with a strip of explored floor in them, and watch how smoothly the token's view moves. To try it in a scene of your own, change “Debug: sight while a token slides” in Penumbra's settings.",
-        expect: "Some rooms stay black, a different set on each try, and the view moves in steps.",
-        pass: "Pass if 30 a second should stay, with a note if a detail should change.",
-        fail: "You would have 10 a second, and accept the rooms it misses for the speed. Say so in the note.",
-        setup: [...features(), pace("10"), ...freshStart, AT_CORRIDOR], press: SLIDE
+        setup: [...features(), ...freshStart, AT_CORRIDOR], press: SLIDE
       }
     ]
   };
@@ -257,7 +248,7 @@
     }]
   };
 
-  const settings = ["softShadows.enabled", "spot.enabled", "directional.enabled", "bounce.enabled", "volumes.enabled", "general.quality", "general.sightPace"];
+  const settings = ["softShadows.enabled", "spot.enabled", "directional.enabled", "bounce.enabled", "volumes.enabled", "general.quality"];
   return guided.api.build({
     test, scenes: [goboSpotOff, tintShortWall, tintSeen, airDimmed, sightPace, wideBulb],
     report: { modules: ["penumbra", "wall-profile"], settings: settings.map(key => `penumbra.${key}`), calls: ["penumbra:status"] }

@@ -1163,8 +1163,7 @@
             "penumbra.directional.enabled",
             "penumbra.bounce.enabled",
             "penumbra.volumes.enabled",
-            "penumbra.general.quality",
-            "penumbra.general.sightPace"
+            "penumbra.general.quality"
           ],
           "calls": [
             "penumbra:status"

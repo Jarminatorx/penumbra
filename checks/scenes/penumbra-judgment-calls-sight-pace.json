@@ -1861,18 +1861,12 @@
         "test": "Penumbra – Judgment Calls",
         "key": "sight-pace",
         "order": 4,
-        "baseline": [
-          {
-            "do": "setting",
-            "key": "penumbra.general.sightPace",
-            "value": "30"
-          }
-        ],
+        "baseline": [],
         "steps": [
           {
-            "title": "Note 12. Sight 30 times a second",
-            "conditions": "The Player POV token stands at the left end of a corridor with nine rooms above it, each behind a narrow slit. Its sight is worked out 30 times a second as it slides, and the fog is clear.",
-            "you": "Press the button and wait for the token to stop. Count the rooms with a strip of explored floor in them. Then press it again to put the token back.",
+            "title": "Note 12. How often a sliding token looks",
+            "conditions": "The Player POV token stands at the left end of a corridor with nine rooms above it, each behind a narrow slit. As it slides, its sight is worked out 50 times a second at the highest Quality and 20 at the lowest. The fog is clear.",
+            "you": "Press the button and wait for the token to stop. Count the rooms with a strip of explored floor in them. Then press it again to put the token back. To try the slowest, set Penumbra's Quality to Lowest.",
             "expect": "Every one of the nine rooms has a strip of explored floor.",
             "pass": "All nine rooms have one, on every try. Pass if this is how it should behave, with a note if a detail should change. Fail, with a note, if it should be otherwise.",
             "fail": "Any room is left black, or the slide stutters.",
@@ -1906,110 +1900,6 @@
                 "key": "penumbra.volumes.enabled",
                 "value": true,
                 "reload": true
-              },
-              {
-                "do": "setting",
-                "key": "penumbra.general.sightPace",
-                "value": "30"
-              },
-              {
-                "do": "viewer",
-                "id": "viewer",
-                "x": 100,
-                "y": 400
-              },
-              {
-                "do": "run",
-                "js": "const cleared = new Promise(resolve => game.socket.once(\"resetFog\", resolve)); await canvas.fog.reset(); await cleared; await new Promise(resolve => setTimeout(resolve, 300));"
-              },
-              {
-                "do": "viewer",
-                "id": "viewer",
-                "x": 100,
-                "y": 400
-              },
-              {
-                "do": "pan",
-                "x": 190,
-                "y": 350,
-                "scale": 0.35
-              }
-            ],
-            "press": [
-              {
-                "label": "Slide the token along the corridor",
-                "actions": [
-                  {
-                    "do": "run",
-                    "js": "const token = canvas.scene.tokens.find(t => t.flags[\"guided-test\"]?.id === \"viewer\"); await token.update({ x: 2000 }); await token.movementAnimationPromise;"
-                  }
-                ],
-                "back": {
-                  "label": "Put it back and clear the fog",
-                  "actions": [
-                    {
-                      "do": "viewer",
-                      "id": "viewer",
-                      "x": 100,
-                      "y": 400
-                    },
-                    {
-                      "do": "run",
-                      "js": "const cleared = new Promise(resolve => game.socket.once(\"resetFog\", resolve)); await canvas.fog.reset(); await cleared; await new Promise(resolve => setTimeout(resolve, 300));"
-                    },
-                    {
-                      "do": "viewer",
-                      "id": "viewer",
-                      "x": 100,
-                      "y": 400
-                    }
-                  ]
-                }
-              }
-            ]
-          },
-          {
-            "title": "Note 12. Sight 10 times a second",
-            "conditions": "The same corridor, with the token's sight worked out 10 times a second as it slides. The fog is clear.",
-            "you": "Press the button and wait for the token to stop. Count the rooms with a strip of explored floor in them, and watch how smoothly the token's view moves. To try it in a scene of your own, change “Debug: sight while a token slides” in Penumbra's settings.",
-            "expect": "Some rooms stay black, a different set on each try, and the view moves in steps.",
-            "pass": "Pass if 30 a second should stay, with a note if a detail should change.",
-            "fail": "You would have 10 a second, and accept the rooms it misses for the speed. Say so in the note.",
-            "setup": [
-              {
-                "do": "setting",
-                "key": "penumbra.softShadows.enabled",
-                "value": true,
-                "reload": true
-              },
-              {
-                "do": "setting",
-                "key": "penumbra.spot.enabled",
-                "value": true,
-                "reload": true
-              },
-              {
-                "do": "setting",
-                "key": "penumbra.directional.enabled",
-                "value": true,
-                "reload": true
-              },
-              {
-                "do": "setting",
-                "key": "penumbra.bounce.enabled",
-                "value": true,
-                "reload": true
-              },
-              {
-                "do": "setting",
-                "key": "penumbra.volumes.enabled",
-                "value": true,
-                "reload": true
-              },
-              {
-                "do": "setting",
-                "key": "penumbra.general.sightPace",
-                "value": "10"
               },
               {
                 "do": "viewer",
@@ -2079,8 +1969,7 @@
             "penumbra.directional.enabled",
             "penumbra.bounce.enabled",
             "penumbra.volumes.enabled",
-            "penumbra.general.quality",
-            "penumbra.general.sightPace"
+            "penumbra.general.quality"
           ],
           "calls": [
             "penumbra:status"

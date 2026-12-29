@@ -174,7 +174,7 @@ export function entryTests(mode = "on") {
   describe("settings and hooks", () => {
     test("settings registered, feature-prefixed, in display order", () => {
       expect(Object.keys(registered)).toEqual([
-        "penumbra.general.quality", "penumbra.general.lightBlend", "penumbra.general.brightnessAt", "penumbra.general.debug", "penumbra.general.sightPace",
+        "penumbra.general.quality", "penumbra.general.lightBlend", "penumbra.general.brightnessAt", "penumbra.general.debug",
         "penumbra.lightConfig.compact", "penumbra.lightConfig.dragSnap",
         "penumbra.softShadows.enabled", "penumbra.softShadows.thisClient", "penumbra.softShadows.bulbSize", "penumbra.softShadows.lightSize", "penumbra.softShadows.bulbMigrated", "penumbra.softShadows.directionalSize", "penumbra.softShadows.shadowStrength",
         "penumbra.spot.enabled",

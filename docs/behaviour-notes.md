@@ -99,13 +99,12 @@ A confirmed note needs no scene. Where one says its scene is owed, that is what 
 - **Why:** Haze on a set glows in proportion to the light passing through it: dim the lamp and its beam in the haze dims too. Air brighter than the pool it hangs over reads as fog lit from somewhere else. No frame cost: the figure is worked out when the light changes.
 - **Scene:** "Note 11: the air round a dimmed lamp".
 
-## 12. A sliding token's sight is worked out 30 times a second at every Quality
+## 12. A sliding token's sight is worked out 20 to 50 times a second, by Quality
 
-- **State:** Made on 2026-12-22, from Jeremy's 0.53.14 to 0.53.17, with two differences from his version. Jeremy weighs it by its scene.
-- **In plain terms:** While a token slides, Foundry works out what it sees in every frame. Penumbra now does it about 30 times a second, and once more when the token stops. Jeremy's version did the same at Quality 5 and slowed to 10 times a second at Quality 1. It also saved explored areas less often at lower Quality, down to twice a second, and at a lower resolution. Here the pace is 30 at every Quality, and explored areas are left to Foundry.
-- **Why:** Foundry explores only what the token saw at the moments it looked. A token that slides past an open doorway between two looks never explores the room behind it, and the final look, from where it stops, does not bring that room back. Two players making the same move would then get different maps from their Quality settings. At 30 a second the gaps are those of a machine that runs Foundry at 30 frames a second. Each look saved is worth 5.6 ms in a scene of 1500 walls.
-- **Scene:** "Note 12: how often a sliding token looks": nine rooms behind narrow slits, with the token slid past them at 30 looks a second and at 10. In a trial run, 30 explored all nine rooms both times, and 10 explored five, then four.
-- **The switch:** "Debug: sight while a token slides" in Penumbra's settings, for this client, sets 30 or 10 in any scene. It goes once Jeremy has chosen.
+- **State:** Decided by Jeremy on 2026-12-28, after comparing 30 and 10 a second.
+- **In plain terms:** While a token slides, Foundry works out what it sees in every frame. Penumbra does it 50 times a second at Quality 5, 40 at 4, 30 at 3, 25 at 2 and 20 at 1, and once more when the token stops. Explored areas are left to Foundry.
+- **Why:** Foundry explores only what the token saw at the moments it looked. A token that slides past an opening between two looks never explores the room behind it, and the final look does not bring that room back. At 10 a second about half of the scene's rooms were missed. At 20 a look falls inside each of its slits, which a token passes in 67 ms. Each look saved is worth 5.6 ms in a scene of 1500 walls.
+- **Scene:** "Note 12: how often a sliding token looks": nine rooms behind narrow slits.
 
 ## 13. A directional light's altitude runs from 1° to 89°
 
