@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.12.0
 - **A room's bounce light no longer rises twice as its door opens or shuts.** Since 2.9.0 light falls in over low walls, and a moving door's panel counted as one. Doors no longer count.
 - **Very tall walls let no light fall in.** Under a directional light a closed room with a Top of 1,000 ft was faintly lit. Now nothing falls in where a wall's shadow runs eight times the room's width.
 - **Shadows settle sooner after walls move.** Moving the walls of a box or shutting a door took 0.8 seconds to finish, now 0.45.
