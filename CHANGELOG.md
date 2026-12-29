@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Scenes with many lamps draw faster.** Each lamp's Bounce and Shadow Tint was drawn over the whole of its area, however large. It is now drawn over the lamp's own reach. The look is unchanged.
 - **A token in the mist keeps clean edges.** Its outline was cut into the mist at half resolution, and its faint edge pixels glowed as brightly as the whole token, so the edge went blocky and rough as mist drifted over it.
 
 ## 2.11.0

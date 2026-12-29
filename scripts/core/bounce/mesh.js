@@ -43,6 +43,52 @@ export function grownPolys(polys, by, Clipper) {
   return out;
 }
 
+// The square round the only ground an entry can lift, [x0, y0, x1, y1], or null for no end. It follows the two places where
+// LIFT_FRAG returns 0 for distance: past a lamp's dim radius, and past a fade's end.
+function reachOf({ cap = 0, own, fade }) {
+  const circles = [];
+  if (cap > 0 && own?.[3] > 0) circles.push([own[0], own[1], own[3]]);
+  if (fade?.[2] > 0) circles.push(fade);
+  if (!circles.length) return null;
+  const most = (axis, side) => side * Math.min(...circles.map(c => side * c[axis] + c[2]));
+  return [most(0, -1), most(1, -1), most(0, 1), most(1, 1)];
+}
+
+// Where the segment a–b meets the line `axis` = `at`. Worked out from the same end either way round, so two triangles that share
+// the edge get the same point and leave no gap.
+function crossing(a, b, axis, at) {
+  const [p, q] = a[axis] < b[axis] ? [a, b] : [b, a], t = (at - p[axis]) / (q[axis] - p[axis]), other = 1 - axis;
+  const out = [0, 0];
+  out[axis] = at; out[other] = p[other] + (q[other] - p[other]) * t;
+  return out;
+}
+
+// A convex ring's part on the inner side of a line.
+function cutRing(ring, axis, at, side) {
+  const inside = p => side * (p[axis] - at) <= 0;
+  return ring.flatMap((p, i) => {
+    const q = ring[(i + 1) % ring.length], cross = inside(p) !== inside(q) ? [crossing(p, q, axis, at)] : [];
+    return inside(p) ? [p, ...cross] : cross;
+  });
+}
+
+// Triangles cut to a rect. In a hall of forty lamps each light's mesh covered the whole hall, nearly all of it shaded to nothing.
+function trianglesWithin({ flat, tri }, [x0, y0, x1, y1]) {
+  const out = { flat: [], tri: [] }, kept = new Map();
+  const add = p => { out.flat.push(p[0], p[1]); return out.flat.length / 2 - 1; };
+  const keep = i => { let k = kept.get(i); if (k === undefined) kept.set(i, k = add([flat[2 * i], flat[2 * i + 1]])); return k; };
+  for (let i = 0; i < tri.length; i += 3) {
+    const at = [tri[i], tri[i + 1], tri[i + 2]], ring = at.map(k => [flat[2 * k], flat[2 * k + 1]]);
+    const xs = ring.map(p => p[0]), ys = ring.map(p => p[1]);
+    const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
+    if (right <= x0 || left >= x1 || bottom <= y0 || top >= y1) continue;
+    if (left >= x0 && right <= x1 && top >= y0 && bottom <= y1) { out.tri.push(...at.map(keep)); continue; }
+    const cut = cutRing(cutRing(cutRing(cutRing(ring, 0, x0, -1), 0, x1, 1), 1, y0, -1), 1, y1, 1).map(add);
+    for (let k = 2; k < cut.length; k++) out.tri.push(cut[0], cut[k - 1], cut[k]);
+  }
+  return out;
+}
+
 // entries: [{ polys, lift, tint: [r, g, b], fade: [x, y, r, from] (r 0: none), near }] → typed arrays and each
 // entry's vertex range, for easing its lift without rebuilding. `seen` (0–1, 1 when left out): how much of it a viewer sees. triangulate: earcut(flat, holeIndices).
 export function simpleBuffers(entries, triangulate, { grow = 0, Clipper = null } = {}) {
@@ -52,7 +98,9 @@ export function simpleBuffers(entries, triangulate, { grow = 0, Clipper = null }
     const f = e.fade ?? [0, 0, 0];
     const f4 = [f[0], f[1], f[2], f[3] ?? SIMPLE.fadeFrom];
     const o4 = e.own ?? [0, 0, 0, 0], c1 = e.cap ?? 0;
-    for (const { flat, tri } of trianglesOf(grow > 0 ? grownPolys(e.polys, grow, Clipper) : e.polys, triangulate)) {
+    const reach = reachOf(e);
+    for (const whole of trianglesOf(grow > 0 ? grownPolys(e.polys, grow, Clipper) : e.polys, triangulate)) {
+      const { flat, tri } = reach ? trianglesWithin(whole, reach) : whole;
       const base = pos.length / 2;
       for (let i = 0; i < flat.length; i += 2) {
         pos.push(flat[i], flat[i + 1]);
@@ -192,8 +240,8 @@ float nearAt(vec2 world, float id) {
   return wsum > 0.0 ? acc / wsum : 0.0;
 }
 float simpleLift() {
-  // Nothing past a lamp's dim radius (its cap is 0 there) or a fade's end. The mesh covers the light's whole area,
-  // the scene's width in open ground, so leaving before the texture reads is most of its cost.
+  // Nothing past a lamp's dim radius (its cap is 0 there) or a fade's end. The mesh is cut to
+  // the square round that circle (reachOf), and leaving before the texture reads saves its corners.
   if (vCap > 0.0 && vOwn.w > 0.0 && distance(vWorld, vOwn.xy) >= vOwn.w) return 0.0;
   if (vFade.z > 0.0 && distance(vWorld, vFade.xy) >= vFade.z) return 0.0;
   float b = vCap < 0.0 ? min(vLift, tintLimit()) : vLift;

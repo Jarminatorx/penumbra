@@ -133,6 +133,26 @@ describe("mesh buffers", () => {
     }
     expect(Math.abs(triArea - (outdoors.area + lpArea))).toBeLessThan(2000);
   });
+  test("a lamp's lift is drawn over the square round its own reach alone, with none of that left out", () => {
+    // An area 2000 px square with a hole 100 px square in the lamp's reach: its own light ends 300 px out, or its fade 200 px out.
+    const ring = (x, y, s) => [x, y, x + s, y, x + s, y + s, x, y + s];
+    const polys = [ring(0, 0, 2000), ring(1000, 1000, 100).reverse().flatMap((v, i, all) => (i % 2 ? [] : [all[i + 1], v]))];
+    const drawn = more => {
+      const { index, position } = simpleBuffers([{ polys, lift: 0.3, tint: [1, 1, 1], ...more }], triangulate);
+      const xs = [...position].filter((_, i) => i % 2 === 0), ys = [...position].filter((_, i) => i % 2);
+      let area = 0;
+      for (let i = 0; i < index.length; i += 3) {
+        const [p, q, r] = [index[i], index[i + 1], index[i + 2]].map(k => [position[2 * k], position[2 * k + 1]]);
+        area += Math.abs((q[0] - p[0]) * (r[1] - p[1]) - (r[0] - p[0]) * (q[1] - p[1])) / 2;
+      }
+      return { area: Math.round(area), box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+    };
+    expect(drawn({ cap: 0.5, own: [1000, 1000, 100, 300] })).toEqual({ area: 600 * 600 - 100 * 100, box: [700, 700, 1300, 1300] });
+    expect(drawn({ fade: [1000, 1000, 200, 0.5] })).toEqual({ area: 400 * 400 - 100 * 100, box: [800, 800, 1200, 1200] });
+    expect(drawn({ cap: 0.5, own: [1000, 1000, 100, 300], fade: [1100, 1000, 300, 0.5] }).box).toEqual([800, 700, 1300, 1300]);
+    // A directional light's has no end.
+    expect(drawn({ cap: 0.5, own: [0, 0, 0, 0] }).area).toBe(2000 * 2000 - 100 * 100);
+  });
   test("one tint, lift, fade and flags per vertex", () => {
     expect(buf.tint.length / 3).toBe(buf.position.length / 2);
     expect(buf.lift.length).toBe(buf.position.length / 2);
