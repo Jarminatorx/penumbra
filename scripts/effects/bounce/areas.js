@@ -20,20 +20,20 @@ export function polySig(p) {
 }
 export const segInBox = (s, [x0, y0, x1, y1], pad) => Math.max(s.ax, s.bx) >= x0 - pad && Math.min(s.ax, s.bx) <= x1 + pad && Math.max(s.ay, s.by) >= y0 - pad && Math.min(s.ay, s.by) <= y1 + pad;
 
-// The walls areas are cut at: the level's walls as laid out, so areas stay put while a door's panel swings.
-// Plain walls that stop light or movement, and every doorway, open or shut.
-export function areaWalls() {
-  const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES;
-  const NONE = S.NONE ?? 0;
-  const byId = new Map();
+// The scene's walls by id, and its doorways.
+function sceneWalls() {
+  const byId = new Map(), doors = [];
   for (const w of canvas.scene?.walls ?? []) if (w?.id) byId.set(w.id, w);
-  const doors = [];
   for (const w of byId.values()) {
     if (!(Number(w.door) > 0) || !Array.isArray(w.c) || w.c.length < 4) continue;
     doors.push({ id: w.id, ax: w.c[0], ay: w.c[1], bx: w.c[2], by: w.c[3] });
   }
-  // An unclaimed edge along a doorway or hinged at its end is a door module's panel; cutting areas at it would move them with the door.
-  const doorLike = e => doors.some(d => {
+  return { byId, doors };
+}
+
+// Whether an edge no wall document claims is a door module's panel: it lies along a doorway or is hinged at its end.
+function isPanel(e, doors) {
+  return doors.some(d => {
     const len = Math.hypot(d.bx - d.ax, d.by - d.ay);
     if (doorOpenness(d, [e]) < 0.999) return true;
     const elen = Math.hypot(e.bx - e.ax, e.by - e.ay);
@@ -41,19 +41,36 @@ export function areaWalls() {
     const near = (x, y, px, py) => Math.hypot(x - px, y - py) <= 3;
     return near(e.ax, e.ay, d.ax, d.ay) || near(e.ax, e.ay, d.bx, d.by) || near(e.bx, e.by, d.ax, d.ay) || near(e.bx, e.by, d.bx, d.by);
   });
+}
+
+// What an edge is: "door", "panel" (a door module's), "wall" (a wall document's) or "other".
+function kindOf(edge, seg, { byId, doors }) {
+  const doc = edge.object?.document ?? byId.get(edge.id) ?? byId.get(String(edge.id ?? "").split(".").pop()) ?? null;
+  if (doc) return Number(doc.door) > 0 ? "door" : "wall";
+  return isPanel(seg, doors) ? "panel" : "other";
+}
+
+// The level's walls without its doors and their panels, which move: what falls in over a wall doesn't change with a door.
+export function standingWalls(walls) {
+  const scene = sceneWalls();
+  return walls.filter(w => !["door", "panel"].includes(kindOf(w.edge, w, scene)));
+}
+
+// The walls areas are cut at: the level's walls as laid out, so areas stay put while a door's panel swings.
+// Plain walls that stop light or movement, and every doorway, open or shut.
+export function areaWalls() {
+  const S = CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES;
+  const NONE = S.NONE ?? 0;
+  const scene = sceneWalls(), { byId, doors } = scene;
   const out = [], stats = { documents: 0, other: 0, doorPanels: 0 };
   // The edges as laid out, whatever their door state, glass and heights.
   for (const { edge, ax, ay, bx, by } of occluders(canvas.edges?.values?.() ?? [], { senses: "every", heights: false })) {
     if ((edge.move ?? NONE) === NONE && (edge.light ?? NONE) === NONE && !(edge.object?.document ?? byId.get(edge.id))) continue;
-    const seg = { ax, ay, bx, by };
-    const doc = edge.object?.document ?? byId.get(edge.id) ?? byId.get(String(edge.id ?? "").split(".").pop()) ?? null;
-    if (doc) {
-      if (Number(doc.door) > 0) continue;
-      stats.documents++;
-    } else {
-      if (doorLike(seg)) { stats.doorPanels++; continue; }
-      stats.other++;
-    }
+    const seg = { ax, ay, bx, by }, kind = kindOf(edge, seg, scene);
+    if (kind === "door") continue;
+    // Cutting areas at a panel would move them with the door.
+    if (kind === "panel") { stats.doorPanels++; continue; }
+    stats[kind === "wall" ? "documents" : "other"]++;
     out.push(seg);
   }
   for (const d of doors) out.push({ ax: d.ax, ay: d.ay, bx: d.bx, by: d.by });

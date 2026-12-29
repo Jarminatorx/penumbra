@@ -18,6 +18,9 @@ const shareAt = height => 1 - Math.pow(Math.min(1, Math.max(0, height)), SPILL_C
  */
 export const overLamp = ({ z, floor }) => (z === null ? null : { z, share: top => (top < z ? shareAt((top - floor) / (z - floor)) : 0) });
 
+// The share of (shadow + area's width) a wall's shadow takes at which nothing falls in: eight widths.
+const SHUT_AT = 8 / 9;
+
 /**
  * The same for a directional light, which has no height: the wall's shadow against the shadow and the area's width
  * together. A wide, shallow box is open; a deep one, or a light near the horizon, is not. `altitude` in degrees, `k` px a unit.
@@ -26,7 +29,7 @@ export function overDirectional({ altitude, floor, k }) {
   const run = k / Math.tan(altitude * Math.PI / 180);
   return { z: Infinity, share(top, area) {
     const shadow = Math.max(0, top - floor) * run;
-    return Number.isFinite(shadow) ? shareAt(shadow / (shadow + widthOf(area))) : 0;
+    return Number.isFinite(shadow) ? shareAt(shadow / (shadow + widthOf(area)) / SHUT_AT) : 0;
   } };
 }
 

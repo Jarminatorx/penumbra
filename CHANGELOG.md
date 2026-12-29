@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **A room's bounce light no longer rises twice as its door opens or shuts.** Since 2.9.0 light falls in over low walls, and a moving door's panel counted as one. Doors no longer count.
+- **Very tall walls let no light fall in.** Under a directional light a closed room with a Top of 1,000 ft was faintly lit. Now nothing falls in where a wall's shadow runs eight times the room's width.
+- **Shadows settle sooner after walls move.** Moving the walls of a box or shutting a door took 0.8 seconds to finish, now 0.45.
 - **A sliding token looks more often.** Its sight is worked out 50 times a second at the highest Quality and 20 at the lowest, where it was 30 for all. The debug setting that compared 30 and 10 is gone.
 - **A spotlight's gobo fills its pool at Scale 1.** Its straight sides cut across the pool. Scale 1 is now what 1.2 was, so a gobo already sized by hand shows a fifth bigger.
 - **A lamp's gobo is brighter in its Bright circle than in its Dim one, and fades cleanly to black at the edge.** Its colours looked flat across the circle, and Bounce left a faint disc behind the pattern.

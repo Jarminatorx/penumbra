@@ -38,10 +38,10 @@ describe("moving edges", () => {
     panel.b = { x: 55, y: 0 };
     expect(isDynamicEdge(panel, t + 200)).toBe(true);
     expect(edgesMovedAt()).toBe(t + 200);
-    expect(isDynamicEdge(panel, t + 600)).toBe(true);
+    expect(isDynamicEdge(panel, t + 440)).toBe(true);
   });
-  test("it folds back into the static walls once it stays put for 500 ms", () => {
-    expect(isDynamicEdge(panel, t + 800)).toBe(false);
+  test("it folds back into the static walls once it stays put for 250 ms", () => {
+    expect(isDynamicEdge(panel, t + 460)).toBe(false);
   });
   test("a static edge that moves becomes moving", () => {
     wall.b = { x: 110, y: 0 };

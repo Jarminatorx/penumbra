@@ -4,7 +4,7 @@ import { makeMesh } from "./walls.js";
 // A mask brought up to date after its walls stopped changes with nothing moving on screen, so it eases to its new state:
 // the texture its light reads is mixed from a copy of the old mask and the new one until it is the new one.
 
-const EASE_MS = 300;
+const EASE_MS = 200;
 
 const VERT = `
 precision highp float;

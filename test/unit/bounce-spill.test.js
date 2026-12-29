@@ -51,6 +51,11 @@ describe("a directional light", () => {
     expect(share(10, 20)).toBeLessThan(0.15);
     expect(share(45, Infinity)).toBe(0);
   });
+  test("walls whose shadow runs eight times the width or more let nothing in, however high their Top", () => {
+    expect(share(40, 1000, 400)).toBe(0);
+    expect(share(45, 36)).toBeGreaterThan(0);
+    expect(share(45, 41)).toBe(0);
+  });
   test("a roof of any height keeps it out", () => {
     expect(inside(box(500, 500, 100, 3), overDirectional({ altitude: 20, floor: 0, k: 20 }), AT, { roofAt: () => 30 })).toBe(0);
   });

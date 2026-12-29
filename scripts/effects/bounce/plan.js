@@ -12,7 +12,7 @@ import { lightHeights } from "../../host/walls/heights.js";
 import { describeLight } from "../../light/descriptor.js";
 import { goboConfig } from "../../light/gobo/config.js";
 import { goboTint } from "../../light/gobo/textures.js";
-import { areaWalls, lightWalls, polySig, segInBox } from "./areas.js";
+import { areaWalls, lightWalls, polySig, segInBox, standingWalls } from "./areas.js";
 import { bounceFlags, sceneLook, spreadOf } from "./config.js";
 import { setTargets } from "./draw.js";
 import { brightnessGain, colorOf, directionalLit, emitters, lampLitCells, landingCells, levelBottom, limitOf, poolMask, tintEmitters } from "./emitters.js";
@@ -158,7 +158,7 @@ function withSpill(e, entries, plan) {
   const over = entries.length ? overWalls(e) : null;
   if (!over) return entries;
   const tk = performance.now();
-  plan.low ??= lowWalls({ grid: simpleState.grid, ids: simpleState.ids, walls: plan.walls, roofAt: roofFinder() });
+  plan.low ??= lowWalls({ grid: simpleState.grid, ids: simpleState.ids, walls: standingWalls(plan.walls), roofAt: roofFinder() });
   const out = plan.low.length ? [...entries, ...spillOver({ entries, walls: plan.low, over, areas: plan.areas, g: plan.g })] : entries;
   plan.tm.spill = (plan.tm.spill ?? 0) + performance.now() - tk;
   return out;
