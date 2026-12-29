@@ -10,6 +10,7 @@ import { typeInForce, sourceRadius } from "../../host/scene/lights.js";
 import { lightSurfaces } from "../../host/scene/surfaces.js";
 import { lightHeights } from "../../host/walls/heights.js";
 import { describeLight } from "../../light/descriptor.js";
+import { goboConfig } from "../../light/gobo/config.js";
 import { goboTint } from "../../light/gobo/textures.js";
 import { areaWalls, lightWalls, polySig, segInBox } from "./areas.js";
 import { bounceFlags, sceneLook, spreadOf } from "./config.js";
@@ -31,6 +32,9 @@ function sceneAreas(aw, rect, g, Clipper) {
   return simpleState.areas;
 }
 
+// A lamp's gobo darkens from its Bright circle to its edge. An even lift showed there as a pale disc behind the pattern.
+export const goboFade = ({ x, y }, bright, r) => [x, y, r, Math.min(bright / r, SIMPLE.tintFadeFrom)];
+
 // The cells a bouncing light lands on, with a lamp's range and zones; null when it lights nothing.
 // `lampLit` keeps a lamp's lit cells for its Shadow Tint.
 function landingOf(e, plan) {
@@ -48,7 +52,10 @@ function landingOf(e, plan) {
   if (!(r > 0)) return null;
   const circle = { x: d.x, y: d.y, r };
   // A lamp's bright and dim zones feed the cap; a spotlight's pool sits away from its position.
-  if (typeInForce(e.doc) !== "spot") return { litC, circle, own: [d.x, d.y, Number(d.bright) || 0, r], fade: none() };
+  if (typeInForce(e.doc) !== "spot") {
+    const bright = Number(d.bright) || 0;
+    return { litC, circle, own: [d.x, d.y, bright, r], fade: goboConfig(e.doc) ? goboFade(d, bright, r) : none() };
+  }
   return { litC, circle, own: none(), fade: [d.x, d.y, SIMPLE.spotEnd * r, SIMPLE.spotFadeFrom] };
 }
 

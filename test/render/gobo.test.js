@@ -315,7 +315,7 @@ describe("point lights", () => {
     expect(tileFor({ tile: "mirror" }, "spot")).toBe("mirror");
     expect(tileFor({}, "spot")).toBe("off");
   });
-  // 0.50.27: a spotlight's slide in perspective: the beam's axis lands on the image's middle, the cone's edge on the
+  // 0.50.27: a spotlight's slide in perspective: the beam's axis lands on the image's middle, the cone's edge just inside the
   // image's edge, and the pool's middle isn't the image's (the far side of a tilted pool is longer: its copies bigger).
   describe("spotlight slide", () => {
     let spotGeometry, geom, Lsq, fr, cfgS;
@@ -326,7 +326,7 @@ describe("point lights", () => {
       fr = slideFrame(geom, Lsq, 100);
       cfgS = { fx: { ...goboConfig(doc({ image: "dots" })).fx, tile: "off" }, copies: 4, rotation: 0 };
     });
-    test("spotlight slide in perspective: target at the image's middle, cone edges at its edges, the pool's middle past it: the far side stretched", () => {
+    test("spotlight slide in perspective: target at the image's middle, cone edges a tenth inside its edges, the pool's middle past it: the far side stretched", () => {
       const u = motionAt({ cfg: cfgS, L: Lsq, frame: fr, polar: false }, 0);
       const qAt = (x, y) => { const ux = (x - (Lsq.x - Lsq.r)) / (2 * Lsq.r), uy = (y - (Lsq.y - Lsq.r)) / (2 * Lsq.r), w = u.pnGoboP[0] * ux + u.pnGoboP[1] * uy + u.pnGoboP[2] + 1;
         return [(u.pnGoboA[0] * ux + u.pnGoboA[1] * uy + u.pnGoboB[0]) / w, (u.pnGoboA[2] * ux + u.pnGoboA[3] * uy + u.pnGoboB[1]) / w]; };
@@ -335,12 +335,12 @@ describe("point lights", () => {
       const back = slideToFloor(fr.persp, 0, 0);
       expect(Math.abs(qT[0] - 0.5), "target x").toBeLessThan(1e-6);
       expect(Math.abs(qT[1] - 0.5), "target y").toBeLessThan(1e-6);
-      expect(Math.abs(qN[0]), "near edge").toBeLessThan(0.02);
-      expect(Math.abs(qF[0] - 1), "far edge").toBeLessThan(0.02);
+      expect(Math.abs(qN[0] - 0.1), "near edge").toBeLessThan(0.02);
+      expect(Math.abs(qF[0] - 0.9), "far edge").toBeLessThan(0.02);
       expect(qM[0], "pool's middle").toBeGreaterThan(0.53);
       expect(Math.abs(back.x - 600), "back to the floor").toBeLessThan(1e-6);
     });
-    // At Scale 1 the image reaches the end of the beam's light, so its straight sides never show in the soft edge.
+    // At Scale 1 the image reaches past the end of the beam's light, so its straight sides never show in the soft edge.
     test("spotlight slide: the image covers the whole pool, soft edge included, at any angle", () => {
       for (const cone of [20, 44, 80]) for (const penumbra of [-8, 0, 6, 12]) {
         const gm = spotGeometry({ lx: 0, ly: 0, lz: 400, tx: 300, ty: 0, tz: 0, cone, penumbra, range: 50000 });
@@ -625,7 +625,7 @@ describe("the injected shader in WebGL", () => {
       const lum = (res, x) => Math.max(...at(res, x, 3));
       expect(polarFade.error, "GLSL error").toBeFalsy();
       expect(lum(polarFade, 48), "at Bright").toBeGreaterThan(250);
-      expect(lum(polarFade, 74) / 255, "half way").toBeCloseTo(0.75, 1);
+      expect(lum(polarFade, 74) / 255, "half way").toBeCloseTo(0.52, 1);
       expect(lum(polarFade, 98), "at Dim").toBeLessThan(25);
       expect(lum(polar, 98), "no fade").toBeGreaterThan(250);
     });

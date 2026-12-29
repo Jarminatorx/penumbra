@@ -28,11 +28,13 @@ export function placedFrame(frame, cfg) {
 
 // A spotlight's slide sits square to the beam and is thrown onto the floor by a projective map. Slide coordinates σ
 // put the cone's edge at ±1; `k` is px per σ at the pool's middle; `fdir` is the floor direction of its X axis.
+// How far past the cone's edge the image reaches at Scale 1. Exactly at the edge, its straight sides cut across the pool.
+const SLIDE_FILL = 1.2;
 export const UNIT = { x: 0.5, y: 0.5, r: 0.5 };
 export function slideFrame(geom, L, k = 1) {
   const A = geom?.frame?.axis, h = geom?.frame?.h, n = geom?.frame?.targetDist;
   if (!A || !(h > 0) || !(n > 0) || !L?.r) return null;
-  // The slide's edge is where the beam's light ends, so at Scale 1 its straight sides never show in the soft edge.
+  // The cone's edge is where the beam's light ends, its soft edge included.
   const tan = Math.tan(Math.min(Math.PI / 2 - 0.01, Math.max(0.005, geom.outer)));
   let dx = A[0], dy = A[1];
   const fl = Math.hypot(dx, dy);
@@ -41,7 +43,7 @@ export function slideFrame(geom, L, k = 1) {
   const U = [A[1] * V[2] - A[2] * V[1], A[2] * V[0] - A[0] * V[2], A[0] * V[1] - A[1] * V[0]];
   const row = (X, div) => [2 * L.r * X[0] / div, 2 * L.r * X[1] / div, (-L.r * X[0] - L.r * X[1] - h * X[2]) / div];
   const persp = { s: row(U, tan * n), t: row(V, tan * n), w: row(A, n), lx: L.x, ly: L.y, h, A, U, V, tan };
-  return { cx: 0, cy: 0, ux: 1, uy: 0, a: 1, b: 1, k, fdir: [dx, dy], persp };
+  return { cx: 0, cy: 0, ux: 1, uy: 0, a: SLIDE_FILL, b: SLIDE_FILL, k, fdir: [dx, dy], persp };
 }
 // A point on the slide (σ) where it lands on the floor (scene px); null at or past the horizon.
 export function slideToFloor(persp, x, y) {

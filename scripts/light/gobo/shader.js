@@ -1,6 +1,9 @@
 import { FX_WARP_GLSL, fxUniformsGlsl } from "../../../node_modules/panel-kit/lib/motion.js";
 import { registerPatch } from "../../host/render/shader-patch.js";
 
+// How bright a lamp's gobo is in the light's Dim zone beside its Bright one, before it fades to the edge.
+const GOBO_DIM = 0.7;
+
 // Shared by the lights' shaders and Volumetrics; off by default.
 export const GOBO_UNIFORMS = () => ({
   pnGoboOn: 0, pnGobo: globalThis.PIXI?.Texture?.WHITE ?? null, pnGoboA: new Float32Array([1, 0, 0, 1]), pnGoboB: new Float32Array([0, 0]), pnGoboTile: 0,
@@ -184,8 +187,8 @@ vec3 penumbraGobo(vec2 uv, float lit) {
   }
   float b = pnGoboFx.y * (1.0 + pnGoboNear * (1.0 - smoothstep(0.0, 0.5, dist)));
   vec3 img = (b <= 1.0 ? c * b : mix(min(c * b, vec3(1.0)), vec3(1.0), clamp((b - 1.0) / 3.0, 0.0, 1.0))) * pnGoboInside(g) * k;
-  // Strong colours hide the step from Bright to Dim, so the image darkens over it, slowly at first.
-  if (pnGoboFade > 0.0) { float t = clamp((dist - 1.0 + pnGoboFade) / pnGoboFade, 0.0, 1.0); img *= 1.0 - t * t; }
+  // Strong colours hide the step from Bright to Dim, so the image takes a step of its own there and then darkens to the edge.
+  if (pnGoboFade > 0.0) { float t = clamp((dist - 1.0 + pnGoboFade) / pnGoboFade, 0.0, 1.0); img *= (1.0 - t * t) * mix(1.0, ${GOBO_DIM.toFixed(2)}, smoothstep(0.0, 0.4, t)); }
   // 0.50.30: the gobo applies in shadow too (what a shadow lets through came through the image as well): a shadow
   // where the image is dark no longer shows as plain light.
   return mix(vec3(1.0), img, pnGoboOn * (1.0 - clamp(pnGoboCut, 0.0, 1.0)));

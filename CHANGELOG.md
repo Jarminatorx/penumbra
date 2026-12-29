@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **A sliding token looks more often.** Its sight is worked out 50 times a second at the highest Quality and 20 at the lowest, where it was 30 for all. The debug setting that compared 30 and 10 is gone.
+- **A spotlight's gobo fills its pool at Scale 1.** Its straight sides cut across the pool. Scale 1 is now what 1.2 was, so a gobo already sized by hand shows a fifth bigger.
+- **A lamp's gobo is brighter in its Bright circle than in its Dim one, and fades cleanly to black at the edge.** Its colours looked flat across the circle, and Bounce left a faint disc behind the pattern.
 - **Scenes with many lamps draw faster.** Each lamp's Bounce and Shadow Tint was drawn over the whole of its area, however large. It is now drawn over the lamp's own reach. The look is unchanged.
 - **A token in the mist keeps clean edges.** Its outline was cut into the mist at half resolution, and its faint edge pixels glowed as brightly as the whole token, so the edge went blocky and rough as mist drifted over it.
 
