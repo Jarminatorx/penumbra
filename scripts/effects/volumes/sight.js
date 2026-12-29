@@ -10,10 +10,6 @@ const sight = { mask: null, seen: null, uniforms: NO_SIGHT, again: false };
 export const sightUniforms = () => sight.uniforms;
 export const sightTarget = () => sight.seen?.rt ?? null;
 
-export function keepSightMaskAfter(parent, root) {
-  if (sight.mask?.parent === parent) keepAfter(parent, sight.mask, root);
-}
-
 export function disposeSight() {
   sight.mask?.parent?.removeChild(sight.mask);
   sight.mask?.destroy();

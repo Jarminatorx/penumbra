@@ -7,6 +7,9 @@ function makeShader(part) {
   return PIXI.Shader.from(VERTEX, fragmentSource({ part, maxSamples: volumeQuality().maxSamples }), defaultUniforms());
 }
 
+// The air's alpha is its own brightness, so it covers a little of what it lies on. Added on top, it washed the map out.
+const overBlend = () => PIXI.BLEND_MODES.NORMAL;
+
 // holder → mask (the lit shape, full resolution) and inner (masked by it). At resolution 1 inner holds one mesh.
 // Below 1 it holds a quad showing `rt` (rays, mist, glow from a detached mesh) and a full-resolution motes mesh.
 export function makeEntry() {
@@ -15,7 +18,7 @@ export function makeEntry() {
   const geometry = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(8), 2)
     .addAttribute("aDepthValue", new Float32Array(4), 1).addIndex(new Uint16Array(6));
   const mesh = new PIXI.Mesh(geometry, makeShader(reduced ? "soft" : "all"));
-  mesh.blendMode = PIXI.BLEND_MODES.ADD;
+  mesh.blendMode = reduced ? PIXI.BLEND_MODES.ADD : overBlend();
   mesh.eventMode = "none";
   const mask = new PIXI.Graphics();
   mask.eventMode = "none";
@@ -40,10 +43,10 @@ export function makeEntry() {
     const corners = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(8), 2)
       .addAttribute("aTextureCoord", new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), 2).addIndex(new Uint16Array([0, 1, 2, 2, 1, 3]));
     e.quad = new PIXI.Mesh(corners, PIXI.Shader.from(SOFT_VERTEX, SOFT_FRAGMENT, { ...defaultUniforms(), uAir: e.rt }));
-    e.quad.blendMode = PIXI.BLEND_MODES.ADD;
+    e.quad.blendMode = overBlend();
     e.quad.eventMode = "none";
     e.motes = new PIXI.Mesh(geometry, makeShader("motes"));
-    e.motes.blendMode = PIXI.BLEND_MODES.ADD;
+    e.motes.blendMode = overBlend();
     e.motes.eventMode = "none";
     e.meshes.push(e.motes, e.quad);
     inner.addChild(e.quad, e.motes);

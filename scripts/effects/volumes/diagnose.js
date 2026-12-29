@@ -4,13 +4,11 @@ import { emits, typeInForce } from "../../host/scene/lights.js";
 import { frameRate } from "../../host/frame/schedule.js";
 import { sceneLookOf, storedVolume, usesDefaults, volumeOf, worldLook } from "./config.js";
 import { candidates, idOf, lightObjects } from "./lights.js";
-import { stageTree } from "./order.js";
 import { isSheetOpen, openSheetIds } from "./sheets.js";
 import { sightPolygons, sightTarget, sightUniforms } from "./sight.js";
 import { rebuildsOf } from "./build.js";
 import { takeStats } from "./draw.js";
 import { entriesById, entryOf } from "./entries.js";
-import { orderFound } from "./order.js";
 import { framesRunning, volumeRoot } from "./root.js";
 import { setting } from "./setup.js";
 import { builtQuality, drawFailed } from "./sync.js";
@@ -63,7 +61,7 @@ function snapshot() {
     worldLook: worldLook(), sceneLook: sceneLookOf(canvas?.scene),
     root: !!volumeRoot(),
     parent: volumeRoot()?.parent?.constructor?.name ?? null,
-    visionFilter: !!volumeRoot()?.mask, sightTexture: sightUniforms().uSightOn ? `${sightTarget()?.width}x${sightTarget()?.height}` : null, sightPolygons: volumeRoot()?.mask ? sightPolygons().length : null, order: orderFound(), stage: volumeRoot() ? stageTree(canvas.stage ?? canvas.app?.stage, volumeRoot()) : null,
+    visionFilter: !!volumeRoot()?.mask, sightTexture: sightUniforms().uSightOn ? `${sightTarget()?.width}x${sightTarget()?.height}` : null, sightPolygons: volumeRoot()?.mask ? sightPolygons().length : null, neighbours: volumeRoot()?.parent?.children.map(c => c.name || c.constructor.name) ?? null,
     tickerRunning: framesRunning(),
     quality: builtQuality(),
     previews: previews.length,

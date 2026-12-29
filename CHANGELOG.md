@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- **Mist, rays and motes no longer cover a token's labels.** The selection box, name, elevation, bars and status effects stay clear. The air still drifts over the token itself, and looks as it did.
+
 ## 2.12.0
 - **A room's bounce light no longer rises twice as its door opens or shuts.** Since 2.9.0 light falls in over low walls, and a moving door's panel counted as one. Doors no longer count.
 - **Very tall walls let no light fall in.** Under a directional light a closed room with a Top of 1,000 ft was faintly lit. Now nothing falls in where a wall's shadow runs eight times the room's width.

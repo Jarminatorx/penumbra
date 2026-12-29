@@ -255,7 +255,6 @@ exports[`settings and hooks > the subscribers to each light, token and wall chan
     "motion.lights",
   ],
   "createToken": [
-    "volumes.order",
     "bounce.tokens",
     "dimStatus.ask",
   ],
@@ -290,9 +289,6 @@ exports[`settings and hooks > the subscribers to each light, token and wall chan
     "softShadows.rings",
     "spot.controls",
     "lightIcons.place",
-  ],
-  "drawToken": [
-    "volumes.order",
   ],
   "preUpdateAmbientLight": [
     "spot.rename",

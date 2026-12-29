@@ -6,8 +6,7 @@ import { sourceRadius } from "../../host/scene/lights.js";
 import { maskService } from "../../light/shape/mask-service.js";
 import { scalesFor } from "../../light/animate/motion.js";
 import { entriesById, entryCount, setUniforms } from "./entries.js";
-import { orderDue, placeAboveTokens } from "./order.js";
-import { rootAge, volumeRoot } from "./root.js";
+import { placeRoot, rootAge, volumeRoot } from "./root.js";
 import { label, setting, volumeQuality } from "./setup.js";
 import { isSheetOpen } from "./sheets.js";
 import { sightUniforms } from "./sight.js";
@@ -83,7 +82,7 @@ export function tick() {
   const t0 = performance.now();
   rebuildForQuality();
   try {
-    if (orderDue()) placeAboveTokens(root);
+    placeRoot();
     syncIfDue(root, t0);
   } catch (err) {
     errorOnce("volumes.draw", "volumetric light couldn't be drawn; it tries again each frame", err);

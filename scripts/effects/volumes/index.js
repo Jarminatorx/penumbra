@@ -11,7 +11,6 @@ import { sheetClosed } from "./sheets.js";
 import { applyVisionFilter, sightTarget } from "./sight.js";
 import { FEATURE, label, settingKey, setDebug, setting } from "./setup.js";
 import { checkLights, scheduleSync } from "./sync.js";
-import { orderSoon } from "./order.js";
 import { cutSprites, cutTarget, tokenCut } from "./tokens.js";
 import { entriesById } from "./entries.js";
 
@@ -51,7 +50,6 @@ function init(host) {
   host.on("canvasReady", drawRoot);
   host.onTearDown("volumes", () => { leaveScene(); stopWatch(); });
   host.on("sightRefresh", () => applyVisionFilter(volumeRoot()));
-  for (const h of ["createToken", "drawToken"]) host.onLightEvent(h, "volumes.order", orderSoon);
   for (const h of ["updateAmbientLight", "refreshAmbientLight", "createAmbientLight", "deleteAmbientLight", "destroyAmbientLight"]) host.onLightEvent(h, "volumes.check", checkLights);
   for (const h of ["lightingRefresh", "penumbraLive"]) host.on(h, checkLights);
   host.on("updateScene", (scene) => { if (scene === canvas.scene) scheduleSync(); });

@@ -200,7 +200,6 @@ effects/volumes/    imports point down this list
   lights.js       the lights to draw and their drag stand-ins
   tokens.js       tokens' silhouettes in the air
   sight.js        the viewer's vision as a texture, or the sight lines as a mask
-  order.js        the layer's place above the tokens
   config.js       a light's look, the scene's and the world's, the air's colour
   sheets.js       one record for each open light sheet
   state.js        the key, the settings reader, the log, the renderer's state
@@ -313,7 +312,6 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 | `effects/volumes/lights.js` | 77 | 8.15 |
 | `effects/volumes/tokens.js` | 84 | 8.15 |
 | `effects/volumes/diagnose.js` | 119 | 8.48 |
-| `effects/volumes/order.js` | 132 | 9.68 |
 | `ui/light-sheet/field-menu.js` | 194 | 7.39 |
 | `effects/bounce/emitters.js` | 155 | 7.66 |
 | `ui/sections/volumes.js` | 264 | 7.56 |
@@ -365,7 +363,7 @@ CodeScene Code Health at `a0645fa` with `cs` 1.0.63 (`cs review scripts/<file> -
 
 18. Done: `markIgnored`, `placeSections` and five more functions of `ui/light-sheet/layout.js` (4.32 to 7.12); `updateMask`, `drawMask` and `releaseMask` (`effects/soft-shadows/mask.js`, 4.83 to 6.29); `syncSoftVision` and `revealEyes` (`vision.js`, 5.37 to 6.32); `simpleGrid`, `planByCells`, `withinMap` and the door functions (`core/bounce/simple.js`, 5.35 to 6.73); `rebuildSimple` (`effects/bounce/plan.js`, 7.88 to 9.09); `build` and `lightData` (`effects/volumes/build.js`, 7.17 to 7.99); Soft Shadows' `diagnose` (7.67 to 7.84); the gobo preview's `draw` (5.79 to 5.95). Each calls small functions named for what they do. The stage's audit found a spotlight's target left behind when a hook refuses the save; `applyType` now treats a refused save as a failure, and `test/e2e/light-types.spec.js` checks it in Foundry. Frame cost at the gate: at rest 4.79 / 4.60 ms, panning 4.74 / 4.72, zooming 5.43 / 5.54, a flag changed each frame 12.59 / 11.51, measured on a loaded machine; the last figure is owed a run on a quiet one.
 19. From the stage 2 audit:
-    - Done: Volumetrics has no shared `state` bag. `root.js` owns the root, its age and the tick's frames; `entries.js` the entries, behind `entryOf`, `entriesById`, `addEntry`, `keepOnly` and `clearEntries`; `order.js` the token order; `sync.js` (new, with `sync` out of `draw.js`) the dirty and check flags, the quality built for and the failure notice; `build.js` the rebuild counts; `draw.js` the frame count and its statistics. `makeEntry` declares the whole record, grouped by the file that writes each part.
+    - Done: Volumetrics has no shared `state` bag. `root.js` owns the root, its age and the tick's frames; `entries.js` the entries, behind `entryOf`, `entriesById`, `addEntry`, `keepOnly` and `clearEntries`; `sync.js` (new, with `sync` out of `draw.js`) the dirty and check flags, the quality built for and the failure notice; `build.js` the rebuild counts; `draw.js` the frame count and its statistics. `makeEntry` declares the whole record, grouped by the file that writes each part.
     - Done: `effects/volumes/state.js` is `setup.js` and holds the feature's id, keys, labels, log and quality. `S`, `L` and `Qof` are `settingKey`, `label` and `volumeQuality`; `roundUp` is in `core/volume-geometry.js`.
     - Done: the one test that used them imports `ui/canvas/snap.js` and `ui/light-sheet/session.js` itself. `ui/light-sheet/index.js` has no `_test`, and `sessions` is private.
     - Done: `isSheetOpen` beside `sheetOpened`; the air's copy of a light's gobo uniforms is `copyGoboUniforms`; `light/gobo/shader.js` (was `glsl.js`) and `core/soft-shadows/mask-meshes.js` (was `mask-glsl.js`) are named for all they hold.

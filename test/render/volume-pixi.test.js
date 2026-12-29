@@ -87,19 +87,11 @@ test("token vision with no vision source: a player sees nothing, the GM (no toke
   expect(r.vision.gmNone).toBeGreaterThan(r.bg + 4);
   expect(r.vision.back).toBeGreaterThan(r.bg + 4);
 });
-test("a token mesh drawn after the air: the Volumetrics layer moves after it (air over the token)", () => {
-  const t = r.tokenMesh;
-  expect(t.moved).toBeTruthy();
-  expect(t.after).toBe("TokenLayer");
-  expect(t.rootAt).toBe(t.layerAt + 1);
-  expect(t.green).toBeGreaterThan(10);
-});
-test("the token layer in the interface: the air goes after it (over token parts)", () => {
-  const t = r.tokenLayer;
-  expect(t.after).toBe("TokenLayer");
-  expect(t.rootAt).toBe(t.layerAt + 1);
-  expect(t.sightAt === -1 || t.sightAt === t.rootAt + 1, `sight layer at ${t.sightAt}, root at ${t.rootAt}`).toBe(true);
-  expect(t.red).toBeGreaterThan(10);
+test("the air lies over a token's art and leaves its labels clear, also once another module adds a layer", () => {
+  const { pushed, under, overArt, label } = r.airPlace;
+  expect([pushed, under]).toEqual([2, 1]);
+  expect(overArt).toBeGreaterThan(10);
+  expect(label).toBe(0);
 });
 test("a token in the air: 15% of it shows through (the air over it at ~85%)", () => {
   const { full, inAir } = r.tokenAir;
@@ -126,13 +118,6 @@ test("a beam over a token's head counts (beamOver), not one off to the side; str
   expect(r.beamOver.under).toBeGreaterThan(0.5);
   expect(r.beamOver.aside).toBe(0);
   expect(r.beamOver.inside).toBeGreaterThan(0.9);
-});
-test("token art shown through a render texture: the layer goes after what shows it", () => {
-  const t = r.renderTexture;
-  expect(t.moved).toBeTruthy();
-  expect(t.after).toBe("ShowsPrimary");
-  expect(t.rootAt).toBe(t.showAt + 1);
-  expect(Array.isArray(t.stage)).toBe(true);
 });
 test("sight as Foundry draws it (sight lines all lit): air over unlit floor in sight, none in a cut strip or outside sight; Foundry's parts left as they were", () => {
   const { seen } = r.sight;
@@ -190,7 +175,7 @@ test("view rect: the view now, not the last rendered frame", () => {
   vr.forEach((v, i) => expect(Math.abs(v - want[i])).toBeLessThan(1e-6));
 });
 test("tear down", () => {
-  expect(r.tearDown).toBe(0);
+  expect(r.tearDown).toBe(-1);
 });
 test("each light's small texture is sized in steps of 16 px, and every texture goes with the canvas", () => {
   expect(r.targets.entries).toBeGreaterThan(0);

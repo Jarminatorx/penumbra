@@ -184,9 +184,9 @@ function layerParts(holder) {
   return c.length === 2 ? { n: 2, texture: !!c[0].shader?.uniforms.uAir, motes: c[1].shader.program.fragmentSrc.includes("#define PART_MOTES 1") } : { n: c.length };
 }
 
-function firstFrames({ r, app, iface, api, registered, shared }) {
+function firstFrames({ r, app, stage, api, registered, shared }) {
   Hooks.callAll("canvasReady");
-  const rootC = iface.children[0];
+  const rootC = stage.children[indexOfNamed(stage, "penumbra-volumes")];
   for (let i = 0; i < 3; i++) app.ticker.update(performance.now() + i * 500);
   app.render();
   r.ids = api.diagnose().lights.filter(l => l.drawn).map(l => l.id).sort();
@@ -241,37 +241,19 @@ function tokenVision({ r, app, px, frame }) {
   r.vision = { seen, blind, gmNone, back };
 }
 
-// A token's art drawn after the Volumetrics layer (in its parent): the layer moves after it, so the air
-// is over the token; a token layer before it leaves it where it is.
-function tokenMeshAfterAir({ r, app, iface, api, frame }) {
-  const tokensLayer = new PIXI.Container(); tokensLayer.name = "TokenLayer";
-  const tok = greenSquare();
-  tokensLayer.addChild(tok);
-  iface.addChild(tokensLayer);
-  canvas.tokens = { placeables: [{ mesh: tok }] };
-  Hooks.callAll("createToken");
+// The air's place: over the token art, under Foundry's interface group, and still there once another module adds a layer.
+function placeOfAir({ r, app, stage, iface, frame }) {
+  const at = () => { const root = indexOfNamed(stage, "penumbra-volumes"); return stage.children.indexOf(iface) - root; };
+  const art = greenSquare(), label = greenSquare(), late = new PIXI.Container();
+  stage.addChildAt(art, stage.children.indexOf(iface) - 1);
   frame();
-  const order = api.diagnose().order;
-  const rootAt = indexOfNamed(iface, "penumbra-volumes");
-  const green = screenPixel(app);
-  r.tokenMesh = { moved: order.moved, after: order.after, rootAt, layerAt: iface.children.indexOf(tokensLayer), green: green[0] };
-  tokensLayer.destroy({ children: true }); delete canvas.tokens;
-}
-
-// Foundry's token layer in the interface group (it draws token parts over the art): the air goes after it.
-function tokenLayerInInterface({ r, app, iface, api, frame }) {
-  const layer = new PIXI.Container(); layer.name = "TokenLayer";
-  layer.addChild(greenSquare()); layer.placeables = [{ mesh: null }];
-  iface.addChild(layer);
-  canvas.tokens = layer;
-  Hooks.callAll("drawToken");
+  const overArt = screenPixel(app);
+  iface.addChild(label);
+  stage.addChildAt(late, stage.children.indexOf(iface));
+  const pushed = at();
   frame();
-  const order = api.diagnose().order;
-  const rootAt = indexOfNamed(iface, "penumbra-volumes");
-  const sightAt = indexOfNamed(iface, "penumbra-volumes-sight");
-  const p = screenPixel(app);
-  r.tokenLayer = { after: order.after, rootAt, layerAt: iface.children.indexOf(layer), sightAt, red: p[0] };
-  iface.removeChild(layer); layer.destroy({ children: true }); delete canvas.tokens;
+  r.airPlace = { pushed, under: at(), overArt: overArt[0], label: screenPixel(app)[0] };
+  for (const o of [art, label, late]) o.destroy();
 }
 
 // Black tokens, so a pixel over one is the air alone.
@@ -343,25 +325,6 @@ async function beamOverToken({ r, shared }) {
   const lampFt = 400 / ppu;
   const under = geo.beamOver(e, 60, 0, lampFt * 0.3, ppu), aside = geo.beamOver(e, 400, 0, lampFt * 0.3, ppu), inside = geo.beamCoverage(e, 0, 0, 0, lampFt * 0.3, ppu);
   r.beamOver = { under, aside, inside };
-}
-
-// The token art drawn into a texture (a group not rendered in place) that a sprite later in the interface shows:
-// the layer goes after that sprite.
-function artThroughRenderTexture({ r, stage, iface, api, tick }) {
-  const group = new PIXI.Container(); group.name = "PrimaryLike"; group.renderable = false;
-  const tok = greenSquare();
-  group.addChild(tok);
-  group.renderTexture = PIXI.RenderTexture.create({ width: 1200, height: 600 });
-  stage.addChildAt(group, 0);
-  const show = new PIXI.Sprite(group.renderTexture); show.name = "ShowsPrimary";
-  iface.addChild(show);
-  canvas.tokens = { placeables: [{ mesh: tok }] };
-  Hooks.callAll("createToken");
-  tick();
-  const order = api.diagnose().order;
-  const rootAt = indexOfNamed(iface, "penumbra-volumes");
-  r.renderTexture = { moved: order.moved, after: order.after, rootAt, showAt: iface.children.indexOf(show), stage: api.diagnose().stage };
-  iface.removeChild(show); show.destroy(); stage.removeChild(group); group.renderTexture.destroy(true); group.destroy({ children: true }); delete canvas.tokens;
 }
 
 // Foundry's vision parts (canvas.visibility.vision): the air shows within the sight lines whether lit or not,
@@ -505,13 +468,13 @@ function viewRectNow({ r, app, stage, V }) {
   stage.pivot.set(keep.px, keep.py); stage.scale.set(keep.sx, keep.sy);
 }
 
-function tearDown({ r, iface, V }) {
+function tearDown({ r, stage, V }) {
   const held = [...V._test.entries()].map(([, e]) => e.rt).filter(Boolean);
   const scenewide = V._test.sceneTargets().filter(Boolean);
   r.targets = { entries: held.length, scenewide: scenewide.length, steps: held.every(target => target.width % 16 === 0 && target.height % 16 === 0), res: held.every(target => target.resolution === 1) };
   Hooks.callAll("canvasTearDown");
   r.targets.destroyed = [...held, ...scenewide].every(target => target.destroyed === true);
-  r.tearDown = iface.children.length;
+  r.tearDown = indexOfNamed(stage, "penumbra-volumes");
 }
 
 // Each script is imported only after the stand-ins it reads exist.
@@ -535,11 +498,9 @@ export async function run() {
   litAndDark(t);
   wallAcrossBeam(t);
   tokenVision(t);
-  tokenMeshAfterAir(t);
-  tokenLayerInInterface(t);
+  placeOfAir(t);
   tokensInAir(t);
   await beamOverToken(t);
-  artThroughRenderTexture(t);
   sightAsFoundryDraws(t);
   typesNotRunning(t);
   shaderLooks(t);

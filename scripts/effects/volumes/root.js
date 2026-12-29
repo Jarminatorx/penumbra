@@ -1,14 +1,13 @@
 import { MODULE_ID } from "../../core/ids.js";
-import { setSortKeys } from "../../host/render/gpu.js";
+import { keepBefore } from "../../host/render/gpu.js";
 import { clearEntries } from "./entries.js";
 import { forgetProxies } from "./lights.js";
-import { resetOrder } from "./order.js";
 import { forgetSheets } from "./sheets.js";
 import { disposeSight } from "./sight.js";
 import { forgetFailure, startOver } from "./sync.js";
 import { disposeTokens } from "./tokens.js";
 
-let root = null;      // PIXI.Container in canvas.interface
+let root = null;      // PIXI.Container in Foundry's rendered group
 let frames = null;    // the tick's place in the schedule
 let drawnAt = 0;
 
@@ -18,18 +17,23 @@ export const rootAge = () => (performance.now() - drawnAt) / 1000;
 export function runsIn(schedule) { frames = schedule; }
 export const framesRunning = () => frames.running;
 
+// Over the map, the tokens' art and the fog, and right under Foundry's interface group, whose names, bars, icons and borders stay
+// clear. Not inside that group: a token cuts what lies under it there out of its own square. Another module may add a layer later.
+export function placeRoot() {
+  const { interface: labels } = canvas;
+  // Foundry sorts this group, and the order holds at an equal zIndex.
+  if (root.zIndex !== labels.zIndex) root.zIndex = labels.zIndex;
+  keepBefore(labels.parent, root, labels);
+}
+
 export function drawRoot() {
   // Foundry fires canvasTearDown only for a canvas that was ready: after a failed draw the disposer never ran.
   tearDown();
-  const parent = canvas.interface;
-  if (!parent) return;
+  if (!canvas.interface?.parent) return;
   root = new PIXI.Container();
   root.eventMode = "none";
   root.name = `${MODULE_ID}-volumes`;
-  // Under everything else in the interface group (grid, drawings, rulers); placeAboveTokens moves it past the tokens.
-  setSortKeys(root, -1000);
-  parent.addChildAt(root, 0);
-  resetOrder();
+  placeRoot();
   drawnAt = performance.now();
   startOver();
   frames.start();
