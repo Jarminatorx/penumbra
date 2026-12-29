@@ -35,7 +35,7 @@ function lightReport(id, objs, chosen) {
     preview: !!chosen && chosen !== canvas.lighting?.placeables?.find?.(l => l.document?.id === id),
     sheetOpen: isSheetOpen(id),
     rebuilds: rebuildsOf(id),
-    texture: e?.rt && e.sprite?.visible ? [e.rt.width, e.rt.height] : null,
+    texture: e?.rt && e.quad?.visible ? [e.rt.width, e.rt.height] : null,
     samples: e?.beam ? e.samples : null,
     beamWalls: e?.beam ? e.wallZ ?? [] : null,
     volume: volumeOf((chosen ?? objs[0])?.document),

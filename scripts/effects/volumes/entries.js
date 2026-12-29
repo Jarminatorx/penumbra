@@ -1,5 +1,5 @@
 import { dropTarget, sizedTarget } from "../../host/render/gpu.js";
-import { VERTEX, defaultUniforms, fragmentSource } from "./shader.js";
+import { SOFT_FRAGMENT, SOFT_VERTEX, VERTEX, defaultUniforms, fragmentSource } from "./shader.js";
 import { qualityKey, volumeQuality } from "./setup.js";
 
 // PIXI caches programs by source: one compile per part and quality.
@@ -8,7 +8,7 @@ function makeShader(part) {
 }
 
 // holder → mask (the lit shape, full resolution) and inner (masked by it). At resolution 1 inner holds one mesh.
-// Below 1 it holds a sprite showing `rt` (rays, mist, glow from a detached mesh) and a full-resolution motes mesh.
+// Below 1 it holds a quad showing `rt` (rays, mist, glow from a detached mesh) and a full-resolution motes mesh.
 export function makeEntry() {
   const q = qualityKey();
   const reduced = volumeQuality().resolution < 1;
@@ -27,7 +27,7 @@ export function makeEntry() {
   holder.addChild(mask, inner);
   const e = {
     holder, inner, mask, geometry, mesh, meshes: [mesh], quality: q, reduced,
-    rt: null, sprite: null, motes: null,
+    rt: null, quad: null, motes: null,
     // What sync.js last built it from.
     key: null, points: null, pointCount: null, obj: null, shaded: false, edge: 0,
     // build.js: the light's frame.
@@ -37,14 +37,16 @@ export function makeEntry() {
   };
   if (reduced) {
     e.rt = sizedTarget(null, 16, 16);
-    e.sprite = new PIXI.Sprite(e.rt);
-    e.sprite.blendMode = PIXI.BLEND_MODES.ADD;
-    e.sprite.eventMode = "none";
+    const corners = new PIXI.Geometry().addAttribute("aVertexPosition", new Float32Array(8), 2)
+      .addAttribute("aTextureCoord", new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), 2).addIndex(new Uint16Array([0, 1, 2, 2, 1, 3]));
+    e.quad = new PIXI.Mesh(corners, PIXI.Shader.from(SOFT_VERTEX, SOFT_FRAGMENT, { ...defaultUniforms(), uAir: e.rt }));
+    e.quad.blendMode = PIXI.BLEND_MODES.ADD;
+    e.quad.eventMode = "none";
     e.motes = new PIXI.Mesh(geometry, makeShader("motes"));
     e.motes.blendMode = PIXI.BLEND_MODES.ADD;
     e.motes.eventMode = "none";
-    e.meshes.push(e.motes);
-    inner.addChild(e.sprite, e.motes);
+    e.meshes.push(e.motes, e.quad);
+    inner.addChild(e.quad, e.motes);
   } else {
     inner.addChild(mesh);
   }
@@ -76,7 +78,9 @@ export function destroyEntry(e) {
   e.holder.parent?.removeChild(e.holder);
   e.inner.mask = null;
   if (e.reduced) e.mesh.destroy();   // detached: not destroyed with the holder
+  const corners = e.quad?.geometry;
   e.holder.destroy({ children: true });
+  corners?.destroy();
   dropTarget(e.rt);
   e.geometry.destroy();
 }

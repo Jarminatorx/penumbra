@@ -42,10 +42,10 @@ export function viewRect() {
 const RT_MAX = 2048;
 
 // Draws a reduced entry's rays, mist and glow into its small texture, over the part on screen, at `density` texture px per
-// scene px. The sprite stretches it back and the full-resolution mask cuts it. Returns the pixels shaded.
+// scene px. The quad stretches it back and the full-resolution mask cuts it. Returns the pixels shaded.
 function renderSoft(e, view, density) {
   const r = view ? intersectRect(e.rect, view) : e.rect;
-  if (!r) { e.sprite.visible = false; return 0; }
+  if (!r) { e.quad.visible = false; return 0; }
   // Two texture pixels of padding give the smooth stretch something at the edges.
   const pad = 2 / Math.max(density, 1e-6);
   const x = r[0] - pad, y = r[1] - pad, w = r[2] + 2 * pad, h = r[3] + 2 * pad;
@@ -54,13 +54,11 @@ function renderSoft(e, view, density) {
   tw = Math.max(1, Math.ceil(tw * fit)); th = Math.max(1, Math.ceil(th * fit));
   // Sizes step by 16 px, so the target resizes only when its size class changes.
   const W = roundUp(tw, 16), H = roundUp(th, 16);
-  e.sprite.texture = e.rt = sizedTarget(e.rt, W, H);
+  e.quad.shader.uniforms.uAir = e.rt = sizedTarget(e.rt, W, H);
   const sx = W / w, sy = H / h;
   canvas.app.renderer.render(e.mesh, { renderTexture: e.rt, clear: true, transform: new PIXI.Matrix(sx, 0, 0, sy, -x * sx, -y * sy) });
-  e.sprite.visible = true;
-  e.sprite.position.set(x, y);
-  e.sprite.width = w;
-  e.sprite.height = h;
+  e.quad.visible = true;
+  e.quad.geometry.getBuffer("aVertexPosition").update(new Float32Array([x, y, x + w, y, x, y + h, x + w, y + h]));
   return W * H;
 }
 

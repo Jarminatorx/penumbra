@@ -116,6 +116,12 @@ test("a token flying above a spotlight's beam: no air over it; without tokens: t
 test("a token in the air is lit by it: a white one brighter than the air over a black one", () => {
   expect(r.tokenLit.litW).toBeGreaterThan(r.tokenLit.black + 8);
 });
+test("a token's edge in the air is as sharp as its art, and almost clear art adds almost nothing", () => {
+  const { inside, between, faint } = r.tokenEdge;
+  expect(Math.abs(inside)).toBeGreaterThan(8);
+  expect(between).toBeLessThanOrEqual(1);
+  expect(Math.abs(faint)).toBeLessThan(0.15);
+});
 test("a beam over a token's head counts (beamOver), not one off to the side; straight under the lamp it's in it", () => {
   expect(r.beamOver.under).toBeGreaterThan(0.5);
   expect(r.beamOver.aside).toBe(0);

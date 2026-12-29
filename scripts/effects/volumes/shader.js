@@ -9,6 +9,8 @@ export const VERTEX = meshVert([["float", "aDepthValue", "vDepth"]]);
 const CORE_BODY = 0.9;
 // How much a beam lights a token in it: its own colours × the light's, added over it.
 const TOKEN_LIT = 0.35;
+// How much of a token in the air shows through it.
+export const TOKEN_SHOW = 0.15;
 // A spotlight's rays and mist follow the air value to this power: thinner at the beam's edges.
 const CORE_EDGE = 1.8;
 // The air's soft edge at the end of the viewer's sight: a share of a square, and at least this many texels of the sight texture.
@@ -32,10 +34,41 @@ const WALL_SOFT = 0.02;
 export function fragmentSource({ part = "all", maxSamples = 16 } = {}) {
   const soft = part === "all" || part === "soft" ? 1 : 0;
   const motes = part === "all" || part === "motes" ? 1 : 0;
-  return `#define PART_SOFT ${soft}\n#define PART_MOTES ${motes}\n#define MAX_SAMPLES ${Math.max(1, Math.round(maxSamples))}\n#define MAX_WALLS ${MAX_WALLS}\n#define WALL_SOFT ${WALL_SOFT.toFixed(4)}\n#define CORE_BODY ${CORE_BODY.toFixed(3)}\n#define TOKEN_LIT ${TOKEN_LIT.toFixed(3)}\n#define CORE_EDGE ${CORE_EDGE.toFixed(3)}\n#define SIGHT_SOFT ${SIGHT_SOFT.toFixed(3)}\n#define SIGHT_TEXELS ${SIGHT_TEXELS.toFixed(3)}\n#define MIST_PUFF ${MIST_PUFF.toFixed(3)}\n#define CORE_GRADE vec2(${CORE_GRADE.map(v => v.toFixed(4)).join(", ")})\n#define CORE_AXIS ${CORE_AXIS.toFixed(3)}\n#define CORE_NEAR ${CORE_NEAR.toFixed(3)}\n${FRAGMENT_BODY}`;
+  return `#define PART_SOFT ${soft}\n#define PART_MOTES ${motes}\n#define MAX_SAMPLES ${Math.max(1, Math.round(maxSamples))}\n#define MAX_WALLS ${MAX_WALLS}\n#define WALL_SOFT ${WALL_SOFT.toFixed(4)}\n#define CORE_BODY ${CORE_BODY.toFixed(3)}\n#define CORE_EDGE ${CORE_EDGE.toFixed(3)}\n#define SIGHT_SOFT ${SIGHT_SOFT.toFixed(3)}\n#define SIGHT_TEXELS ${SIGHT_TEXELS.toFixed(3)}\n#define MIST_PUFF ${MIST_PUFF.toFixed(3)}\n#define CORE_GRADE vec2(${CORE_GRADE.map(v => v.toFixed(4)).join(", ")})\n#define CORE_AXIS ${CORE_AXIS.toFixed(3)}\n#define CORE_NEAR ${CORE_NEAR.toFixed(3)}\n${FRAGMENT_BODY}`;
 }
 
 // The shader returns transparent in place of discard, which broke later stencil-masked draws in headless Chromium.
+// Over a token: less air where it's in the air (a share of the token shows through), none where it's out of a beam's height
+// (flying over it, or under it). A token in the air is lit by it: its own colours × the light's, where this air is.
+// Read at screen resolution: read in the reduced soft part, the token's edges came out blocky.
+const TOKEN_GLSL = `
+uniform sampler2D uTokenCut;  // tokens' silhouettes; alpha = how much of the air over them goes, rgb = their lit colours × TOKEN_SHOW (tokens.js)
+uniform vec4 uTokenRect;      // its rect in scene px (x, y, w, h)
+uniform float uTokenOn;
+vec3 airOverToken(vec3 col, vec2 at, vec3 light) {
+  if (uTokenOn < 0.5) return col;
+  vec2 q = (at - uTokenRect.xy) / uTokenRect.zw;
+  if (q.x <= 0.0 || q.y <= 0.0 || q.x >= 1.0 || q.y >= 1.0) return col;
+  vec4 cut = texture2D(uTokenCut, q);
+  float here = clamp(max(col.r, max(col.g, col.b)) * 4.0, 0.0, 1.0);
+  return col * (1.0 - cut.a) + cut.rgb * light * (here * ${(TOKEN_LIT / TOKEN_SHOW).toFixed(4)});
+}
+`;
+
+// Shows a reduced light's rays, mist and glow from their small texture.
+export const SOFT_VERTEX = meshVert([["vec2", "aTextureCoord", "vUv"]]);
+export const SOFT_FRAGMENT = `
+precision highp float;
+varying vec2 vWorld;
+varying vec2 vUv;
+uniform sampler2D uAir;
+uniform vec3 uColor;
+${TOKEN_GLSL}
+void main() {
+  vec3 col = airOverToken(texture2D(uAir, vUv).rgb, vWorld, uColor);
+  gl_FragColor = vec4(col, max(col.r, max(col.g, col.b)));
+}`;
+
 const FRAGMENT_BODY = `
 precision highp float;
 varying vec2 vWorld;
@@ -68,9 +101,6 @@ uniform vec4 uMotes;
 uniform vec4 uMist;
 uniform float uGrid;      // px per grid square
 uniform float uTime;      // seconds
-uniform sampler2D uTokenCut;  // 0.50.21: tokens' silhouettes; alpha = how much of the air over them goes (tokenCut)
-uniform vec4 uTokenRect;      // its rect in scene px (x, y, w, h)
-uniform float uTokenOn;
 uniform sampler2D uSightTex;  // 0.50.22: what the viewer sees, every place in its sight lines counted as lit
 uniform vec4 uSightRect;      // its rect in scene px
 uniform float uSightTexel;    // px of the scene per texel of it
@@ -91,6 +121,9 @@ uniform vec2 uWallZ[MAX_WALLS];    // their bottom, top in the beam's height uni
 uniform float uWallCount;
 ${goboGlsl("texture2D")}
 ${MASK_DECODE_GLSL}
+#if PART_MOTES == 1
+${TOKEN_GLSL}
+#endif
 
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -403,17 +436,9 @@ void main() {
   if (uSightOn > 0.5 && max(col.r, max(col.g, col.b)) > 0.0) {
     col *= airSeen(vWorld);
   }
-  // Over a token (0.50.21): less air where it's in the air (a share of the token shows through), none where it's out
-  // of a beam's height (flying over it, or under it).
-  if (uTokenOn > 0.5) {
-    vec2 tq = (vWorld - uTokenRect.xy) / uTokenRect.zw;
-    if (tq.x > 0.0 && tq.y > 0.0 && tq.x < 1.0 && tq.y < 1.0) {
-      vec4 tc = texture2D(uTokenCut, tq);
-      // 0.50.27: a token in the beam is lit by it (cheap: its own colours × the light's, where this air is).
-      float here = clamp(max(col.r, max(col.g, col.b)) * 4.0, 0.0, 1.0);
-      col = col * (1.0 - tc.a) + (tc.rgb / max(tc.a, 0.004)) * uColor * (TOKEN_LIT * here);
-    }
-  }
+#if PART_MOTES == 1
+  col = airOverToken(col, vWorld, uColor);
+#endif
   gl_FragColor = vec4(col, max(col.r, max(col.g, col.b)));
 }
 `;

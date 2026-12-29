@@ -181,7 +181,7 @@ function airColours({ r, airColor }) {
 
 function layerParts(holder) {
   const c = holder.children[1].children;
-  return c.length === 2 ? { n: 2, texture: !!c[0].texture, motes: c[1].shader.program.fragmentSrc.includes("#define PART_MOTES 1") } : { n: c.length };
+  return c.length === 2 ? { n: 2, texture: !!c[0].shader?.uniforms.uAir, motes: c[1].shader.program.fragmentSrc.includes("#define PART_MOTES 1") } : { n: c.length };
 }
 
 function firstFrames({ r, app, iface, api, registered, shared }) {
@@ -309,8 +309,30 @@ function tokensInAir(t) {
   canvas.tokens = { placeables: [tw] };
   const litW = air(230, 300);
   delete canvas.tokens; stage.removeChild(tw.mesh);
+  tokenEdges(t, tw);
   r.tokenLit = { litW, black: inAir.point };
   tex.destroy(true);
+}
+
+// The air alone over a white token's left edge (its art stays off the stage) at the default, reduced quality: how many
+// pixels the air takes to get from the token to the open air. And over art that is almost clear, which should add almost nothing.
+function tokenEdges({ r, app, tick }, tw) {
+  const releaseClock = holdClock();
+  const row = () => { tick(3); app.render(); const p = app.renderer.extract.pixels(undefined, new PIXI.Rectangle(200, 300, 20, 1)); return Array.from({ length: 20 }, (_, i) => p[i * 4]); };
+  const open = row();
+  canvas.tokens = { placeables: [tw] };
+  const token = row();
+  const faintArt = new PIXI.Graphics().beginFill(0xffffff, 0.06).drawRect(0, 0, 4, 4).endFill();
+  const keep = tw.mesh.texture, faintTex = tw.mesh.texture = app.renderer.generateTexture(faintArt);
+  tw.mesh.width = tw.mesh.height = 40;
+  const faint = row();
+  tw.mesh.texture = keep;
+  delete canvas.tokens;
+  releaseClock();
+  const inside = token[19] - open[19];
+  const between = token.filter((v, i) => { const share = (v - open[i]) / inside; return share > 0.1 && share < 0.9; }).length;
+  r.tokenEdge = { inside, between, faint: (faint[17] - open[17]) / inside };
+  faintTex.destroy(true);
 }
 
 // Under a beam (it passes over the token's head): the air over it; in it: the same; above it: none.
