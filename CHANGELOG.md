@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- **Shadows look the same with a token selected as without.** A token saw less of dimly lit floor that was already darker, so soft shadows and the edge of a light faded twice: fatter shadows and a smaller pool than with no token selected, and a brighter circle around the token where a light's soft edge crossed it. Floor with a quarter of the light or more is now fully seen. Which tokens are seen is unchanged.
+
 ## 2.11.0
 - **Tokens in dim light can carry a "Dim light" status.** Switch on "Mark tokens in dim light" in the world settings. Past a light's Bright circle is dim, soft shadows lower the light, and overlapping lights add up. The status is a real effect on the actor, which other modules and macros can read as `dimLight`; it changes no rolls by itself.
 

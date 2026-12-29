@@ -13,6 +13,9 @@ import { gridSize } from "../../host/scene/canvas.js";
 // Foundry draws each light's shape into its vision texture at full strength; a softened light draws its mask's light amount there.
 // The meshes sit in vision.light under Foundry's sight mask, so walls still hide; lights that provide vision and drag copies keep Foundry's.
 export const softVision = { box: null, meshes: new Map(), programs: new Map(), revealMeshes: new Map(), revealProgram: null, revealed: 0 };
+// How seen a point is: its share of the light × this, so fully seen from a quarter lit up. Below that it fades out into
+// the fog: held fully seen any lower, dark floor made a band darker than the explored fog beside it.
+const SEEN_GAIN = 4;
 const SOFT_VISION_VERT = meshVert();
 const SOFT_VISION_FRAG = potential => `
 precision highp float;
@@ -51,9 +54,9 @@ void main() {
     // 0.50.44: times (was =, which threw the lamp's falloff away: a lamp was fully seen out to its radius, a hard arc).
     lit *= (1.0 - m.r) * (1.0 - clamp(2.0 * m.g - 1.0, 0.0, 1.0)) * (1.0 - m.b);
   }
-  // 0.50.44: seen as much as it's lit (was fully seen from half lit): dimly lit floor gives way to the fog, so no
-  // band of seen-but-dark floor darker than the explored fog beside it, nor a pale veil of half-explored fog.
-  gl_FragColor = vec4(clamp(lit, 0.0, 1.0), 0.0, 0.0, 1.0);
+  // The floor is already darker where less light lands, so seeing it by the same share too made every shadow fade twice:
+  // fatter for a token than with none selected, and brighter inside the circle a token always sees around itself.
+  gl_FragColor = vec4(clamp(lit * ${SEEN_GAIN.toFixed(1)}, 0.0, 1.0), 0.0, 0.0, 1.0);
 }`;
 
 // A view-following mask moves on a pan or zoom, so the edge reads it at its new rect.
