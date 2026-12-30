@@ -70,6 +70,9 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
   "getSceneControlButtons": [
     "ui/canvas/scene-controls.js",
   ],
+  "heightmaps.terrainChanged": [
+    "host/scene/terrain.js",
+  ],
   "lightingRefresh": [
     "light/look/blend.js",
     "effects/soft-shadows/index.js",
