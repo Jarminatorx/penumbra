@@ -15,8 +15,7 @@ in vec2 vUv;
 out vec4 fragColor;
 `;
 
-// The ground with the picture's staircase of greys smoothed out of its slopes. A neighbour counts while a slope of 45°,
-// give or take uStep, could join it to the middle, so a cliff stays sharp.
+// The ground read from the field, in px.
 export const GROUND = { vert: VERT, frag: `${HEAD}
 uniform sampler2D uField;
 uniform vec3 uFieldAt;     // its corner in cells of its own from the area's corner, and the area's cell in cells of its own
@@ -24,26 +23,32 @@ uniform vec2 uFieldSize;
 uniform vec2 uSize;
 uniform float uFloor;
 uniform float uScale;      // px in a scene unit
-uniform float uStep;
-uniform float uCell;       // the field's cell in scene units
-const int R = 4;
-float at(ivec2 p) {
-  if (p.x < 0 || p.y < 0 || p.x >= int(uFieldSize.x) || p.y >= int(uFieldSize.y)) return uFloor;
-  return texelFetch(uField, p, 0).r;
-}
 void main() {
-  vec2 q = vUv * uSize * uFieldAt.z - uFieldAt.xy;
-  ivec2 c = ivec2(floor(q));
-  float mid = at(c), sum = 0.0, total = 0.0;
-  for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) {
-    ivec2 p = c + ivec2(i, j);
-    float h = at(p);
-    vec2 d = vec2(p) + 0.5 - q;
-    float most = uStep + length(vec2(i, j)) * uCell;
-    float w = exp(-dot(d, d) / 8.0) * (1.0 - smoothstep(most, 1.5 * most, abs(h - mid)));
-    sum += w * h; total += w;
+  ivec2 p = ivec2(floor(vUv * uSize * uFieldAt.z - uFieldAt.xy));
+  bool off = p.x < 0 || p.y < 0 || p.x >= int(uFieldSize.x) || p.y >= int(uFieldSize.y);
+  fragColor = vec4((off ? uFloor : texelFetch(uField, p, 0).r) * uScale, 0.0, 0.0, 1.0);
+}` };
+
+// The picture's staircase of greys smoothed out of its slopes, a wider step each pass. Neighbours count in opposite pairs,
+// the less the farther the point lies from the pair's middle, against uStep: it lies there on a slope of any steepness, and
+// not at a cliff's edge.
+export const SMOOTH = { vert: VERT, frag: `${HEAD}
+uniform sampler2D uGround;
+uniform float uApart;      // cells between neighbours
+uniform float uStep;
+void main() {
+  ivec2 c = ivec2(gl_FragCoord.xy), last = textureSize(uGround, 0) - 1;
+  float mid = texelFetch(uGround, c, 0).r, sum = 9.0 * mid, total = 9.0;
+  for (int j = 0; j <= 2; j++) for (int i = -2; i <= 2; i++) {
+    if (j == 0 && i <= 0) continue;
+    ivec2 d = ivec2(i, j) * int(uApart);
+    float pair = 0.5 * (texelFetch(uGround, clamp(c + d, ivec2(0), last), 0).r + texelFetch(uGround, clamp(c - d, ivec2(0), last), 0).r);
+    // Rows of 1 3 9 3 1 stand for a bell curve near enough.
+    float w = 2.0 * (i == 0 ? 3.0 : abs(i) == 1 ? 2.0 : 0.75) * (j == 0 ? 3.0 : j == 1 ? 2.0 : 0.75) / 3.0;
+    w *= exp(-pow((pair - mid) / uStep, 2.0));
+    sum += w * pair; total += w;
   }
-  fragColor = vec4((total > 0.0 ? sum / total : mid) * uScale, 0.0, 0.0, 1.0);
+  fragColor = vec4(sum / total, 0.0, 0.0, 1.0);
 }` };
 
 // S of the first cell: the low and high slope of two slices.
@@ -72,23 +77,28 @@ export const GATHER = { vert: VERT, frag: `${HEAD}
 uniform sampler2D uGround;
 uniform sampler2D uS;
 uniform vec2 uWeight;
-uniform float uBias;
+uniform float uGive;       // px of height over which a point falls into shadow, however near what shades it
 uniform float uSlope;
 uniform vec2 uCellUv;
 uniform vec3 uLight;       // towards the light, over a cell: x, y and rise
+uniform float uSpan;       // cells a slope is measured over, each way
+// The gentler of the slopes on the point's two sides: at a cliff's edge the level side counts, not the drop.
+float slopeOf(float mid, vec2 d) {
+  float ahead = texture(uGround, vUv + d).r - mid, behind = mid - texture(uGround, vUv - d).r;
+  return ahead * behind <= 0.0 ? 0.0 : abs(ahead) < abs(behind) ? ahead : behind;
+}
 float hidden(vec2 s, float h) {
-  float low = s.x - h, high = h - s.y;
+  float low = s.x - h, high = h + uGive - s.y;
   if (low <= 0.0) return 0.0;
   return high <= 0.0 ? 1.0 : low / (low + high);
 }
 void main() {
-  float h = texture(uGround, vUv).r + uBias;
+  float h = texture(uGround, vUv).r;
   vec4 s = texture(uS, vUv);
   float dark = 0.0;
   if (uSlope > 0.5) {
-    vec2 e = 1.5 * uCellUv;
-    vec2 g = vec2(texture(uGround, vUv + vec2(e.x, 0.0)).r - texture(uGround, vUv - vec2(e.x, 0.0)).r,
-                  texture(uGround, vUv + vec2(0.0, e.y)).r - texture(uGround, vUv - vec2(0.0, e.y)).r) / 3.0;
+    float mid = texture(uGround, vUv).r;
+    vec2 g = vec2(slopeOf(mid, vec2(uSpan * uCellUv.x, 0.0)), slopeOf(mid, vec2(0.0, uSpan * uCellUv.y))) / uSpan;
     dark = clamp(dot(g, uLight.xy) / uLight.z, 0.0, 1.0);
   }
   fragColor = vec4(hidden(s.rg, h) * uWeight.x + hidden(s.ba, h) * uWeight.y, dark, 0.0, 0.0);

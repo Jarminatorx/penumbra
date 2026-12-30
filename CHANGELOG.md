@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- More groundwork for light over uneven ground.
+
 ## 2.13.0
 - **Shadows of a moving light stay in place.** Under an orbiting directional light, a sweeping spotlight or a light with a movement animation, every shadow was drawn a frame's step out of place, and hopped when the light changed direction, as an orbit does at each corner of the map. In a scene without padding, a directional light's shadows also stretched a little, by up to about a third of a square, while it shone from near a corner.
 - Groundwork for light over uneven ground. There is nothing to see from it yet.

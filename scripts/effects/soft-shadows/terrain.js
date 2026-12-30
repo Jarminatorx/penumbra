@@ -1,8 +1,8 @@
 import { discSlices, shadowArea } from "../../core/terrain/plan.js";
-import { DOUBLE, FIRST, GATHER, GROUND, SHADE } from "../../core/terrain/shaders.js";
+import { DOUBLE, FIRST, GATHER, GROUND, SHADE, SMOOTH } from "../../core/terrain/shaders.js";
 import { later } from "../../host/frame/schedule.js";
 import { dropTarget, halfFloatTargets, sizedTarget } from "../../host/render/gpu.js";
-import { pxPerUnit } from "../../host/scene/canvas.js";
+import { gridSize, pxPerUnit } from "../../host/scene/canvas.js";
 import { lightSources } from "../../host/scene/lights.js";
 import { terrainOf } from "../../host/scene/terrain.js";
 import { quality } from "../../host/settings/quality.js";
@@ -13,8 +13,13 @@ import { makeMesh } from "./walls.js";
 
 const MAX_SIDE = 4096;
 const IDLE_MS = 2000;
-// Rays leave the ground this much of the picture's tolerance above it, so what is left of its staircase casts nothing.
-const BIAS = 0.35;
+// The share of the picture's tolerance that a point falls into shadow over. Light that skims a slope would otherwise turn
+// what is left of the staircase of greys into specks.
+const GIVE = 0.5;
+// How far apart neighbours lie, in squares, in the last smoothing pass, and how far each way a slope is measured.
+const SMOOTH_SQUARES = 0.125, SLOPE_SQUARES = 0.125;
+// How far off a slope a point may lie and still be smoothed, in the picture's tolerance: a cliff a few times as high stays sharp.
+const SMOOTH_STEP = 1.5;
 
 // Field → { id, low }: a name for the mask's key, and its lowest ground.
 const known = new WeakMap();
@@ -27,10 +32,10 @@ function knownOf(field) {
 // What a mask job needs of the ground, or null. bulb.dir is a far light's rays; other lights take no shade from it yet.
 export function terrainFor(source, spec, bulb) {
   if (!bulb.dir) return null;
-  const field = terrainOf(source.level ?? canvas.level);
+  const { terrainCells: cells, terrainSlices: slices } = quality(), field = terrainOf(source.level ?? canvas.level, cells);
   if (!field) return null;
   const [x, y, distance] = bulb.dir, altitude = Math.atan2(bulb.z - bulb.floor, distance) * 180 / Math.PI, size = Math.atan2(bulb.r, distance) * 180 / Math.PI;
-  const { terrainCells: cells, terrainSlices: slices } = quality(), scene = spec.fullRect ?? spec.rect;
+  const scene = spec.fullRect ?? spec.rect;
   const key = [knownOf(field).id, x.toFixed(5), y.toFixed(5), altitude.toFixed(3), size.toFixed(3), cells, slices, scene.join(",")].join("|");
   return { key, field, toLight: [x, y], altitude, size, cells, slices, scene };
 }
@@ -100,12 +105,21 @@ function fieldTexture(field) {
   });
 }
 
+// Kept while a light turns over the same ground.
 function drawGround(renderer, field, area, k) {
-  const mesh = meshOf("ground", GROUND, { uField: texture(), uFieldAt: vec(0, 0, 1), uFieldSize: vec(1, 1), uFloor: 0, uScale: 1, uStep: 1, uCell: 1 });
+  const key = [knownOf(field).id, area.x0, area.y0, area.cell, area.cols, area.rows, k].join("|");
+  if (bench.groundKey === key) return;
+  bench.groundKey = key;
+  const mesh = meshOf("ground", GROUND, { uField: texture(), uFieldAt: vec(0, 0, 1), uFieldSize: vec(1, 1), uFloor: 0, uScale: 1 });
   pass(renderer, mesh, bench.ground, {
     uField: fieldTexture(field), uFieldAt: vec((field.x0 - area.x0) / field.cell, (field.y0 - area.y0) / field.cell, area.cell / field.cell),
-    uFieldSize: vec(field.cols, field.rows), uFloor: field.floor, uScale: k, uStep: field.tolerance, uCell: field.cell / k
+    uFieldSize: vec(field.cols, field.rows), uFloor: field.floor, uScale: k
   });
+  const smooth = meshOf("smooth", SMOOTH, { uGround: texture(), uApart: 1, uStep: 1 }), widest = gridSize() * SMOOTH_SQUARES / area.cell;
+  for (let apart = 1; apart === 1 || apart <= widest; apart *= 2) {
+    pass(renderer, smooth, bench.near, { uGround: bench.ground, uApart: apart, uStep: SMOOTH_STEP * field.tolerance * k });
+    [bench.ground, bench.near] = [bench.near, bench.ground];
+  }
 }
 
 // S for a pair of slices, in bench.near.
@@ -129,14 +143,15 @@ function workOut(renderer, terrain, old) {
   drawGround(renderer, field, area, k);
   const shade = sizedTarget(old, area.cols, area.rows, { scaleMode: PIXI.SCALE_MODES.LINEAR });
   shade.baseTexture.clearColor = [0, 0, 0, 0];
-  const gather = meshOf("gather", GATHER, { uGround: texture(), uS: texture(), uWeight: vec(0, 0), uBias: 0, uSlope: 0, uCellUv: vec(0, 0), uLight: vec(0, 0, 1) }, PIXI.BLEND_MODES.ADD);
+  const gather = meshOf("gather", GATHER, { uGround: texture(), uS: texture(), uWeight: vec(0, 0), uGive: 0, uSlope: 0, uCellUv: vec(0, 0), uLight: vec(0, 0, 1), uSpan: 1 }, PIXI.BLEND_MODES.ADD);
   const rise = Math.tan(altitude * Math.PI / 180) * area.cell;
   for (let i = 0; i < slices.length; i += 2) {
     const pair = slices.slice(i, i + 2);
     spread(renderer, toLight, area, pair);
     pass(renderer, gather, shade, {
-      uGround: bench.ground, uS: bench.near, uWeight: vec(pair[0].weight, pair[1].weight), uBias: BIAS * field.tolerance * k,
-      uSlope: i ? 0 : 1, uCellUv: vec(1 / area.cols, 1 / area.rows), uLight: vec(...toLight, rise)
+      uGround: bench.ground, uS: bench.near, uWeight: vec(pair[0].weight, pair[1].weight), uGive: GIVE * field.tolerance * k,
+      uSlope: i ? 0 : 1, uCellUv: vec(1 / area.cols, 1 / area.rows), uLight: vec(...toLight, rise),
+      uSpan: Math.max(1, gridSize() * SLOPE_SQUARES / area.cell)
     }, i === 0);
   }
   return { key: terrain.key, shade, area: vec(area.x0, area.y0, area.cols * area.cell, area.rows * area.cell) };

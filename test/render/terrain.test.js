@@ -42,6 +42,7 @@ beforeAll(async () => {
       const field = { x0: 0, y0: 0, cell: CELL, cols: COLS, rows: ROWS, h: Float32Array.from(h), floor: 0, max: Math.max(...h), tolerance: 0.5 };
       const { draw, k } = await setUp(field, { scene: SCENE }), whole = { rect: SCENE, w: 240, h: 180 }, out = { k };
       for (const [name, view] of Object.entries(VIEWS)) out[name] = draw({ ...view, ...whole });
+      out.again = draw({ ...VIEWS.low, ...whole });
       out.overWalls = draw({ ...VIEWS.low, ...whole, mask: [0.5, 0.25, 0] });
       return out;
     }, { h, CELL, COLS, ROWS, SCENE, VIEWS });
@@ -79,6 +80,16 @@ describe("slopes", () => {
   test("a slope drawn in steps of grey is shaded evenly", () => {
     expect(Math.max(...along()) - Math.min(...along())).toBeLessThan(0.15);
   });
+});
+
+test("the top of a cliff stays lit to its edge on the side away from the light", () => {
+  // The light is in the west; the block's top ends at x = 600.
+  for (const x of [560, 580, 588]) expect(at(shown.west, x, 450)).toBeLessThan(0.05);
+  expect(at(shown.west, 612, 450)).toBeGreaterThan(0.95);
+});
+
+test("a light that turns away and back draws the same shade", () => {
+  expect(shown.again.dark).toEqual(shown.low.dark);
 });
 
 test("over the walls' shadow it takes its share of what they leave, and a limited wall keeps its own", () => {
