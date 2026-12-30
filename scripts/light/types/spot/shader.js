@@ -67,8 +67,8 @@ registerPatch({
   leave: ({ out }) => `  ${out} *= penumbraSpot(vUvs);`
 });
 
-// A spotlight's shaders carry its animation projected onto the pool, a gobo slot and the cone.
-export const SPOT_PATCHES = ["projection", "gobo", "spot"];
+// A spotlight's shaders carry its animation projected onto the pool, and the cone.
+export const SPOT_PATCHES = ["projection", "spot"];
 
 // Lengths are in units of the light's radius `r`.
 export function beamUniforms(geom, cfg, r) {

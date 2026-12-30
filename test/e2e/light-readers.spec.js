@@ -91,10 +91,10 @@ test('each effect reads a point light, a raised light, a spotlight and a directi
   expect(directional.mask.slice(0, 2), "a directional light's mask covers the scene").toEqual([0, 0]);
   expect(directional.mask[2]).toBeGreaterThanOrEqual(3000);
 
-  expect(point.shader).toBe('PenumbraGoboBlendMaskAdaptiveIlluminationShader');
+  expect(point.shader).toBe('PenumbraBlendMaskAdaptiveIlluminationShader');
   expect(elevated.shader).toBe(point.shader);
-  expect(spot.shader).toBe('PenumbraProjectionGoboSpotBlendMaskAdaptiveIlluminationShader');
-  expect(directional.shader).toBe('PenumbraProjectionGoboBlendMaskAdaptiveIlluminationShader');
+  expect(spot.shader).toBe('PenumbraProjectionSpotBlendMaskAdaptiveIlluminationShader');
+  expect(directional.shader).toBe('PenumbraProjectionBlendMaskAdaptiveIlluminationShader');
 
   expect(seen.emitters, 'Bounce: one emitter per light, by kind').toEqual({ point: 'point', elevated: 'point', spot: 'spot', directional: 'directional' });
   expect(KINDS.every((k) => seen.lights[k].air === true), 'Volumetrics holds each light').toBe(true);
@@ -118,9 +118,9 @@ test.describe('with a feature switched off for the world', () => {
     expect(KINDS.every((k) => !seen.lights[k].soft && seen.lights[k].mask === null && seen.lights[k].bulb === null)).toBe(true);
     expect(point.wider, 'the drawn shape is the hard shape').toBe(false);
     expect(point.cutBy, "with no mask, the lamp's shape is cut at the open door's leaf").toBeGreaterThan(0);
-    expect(point.shader).toBe('PenumbraGoboBlendAdaptiveIlluminationShader');
-    expect(spot.shader).toBe('PenumbraProjectionGoboSpotBlendAdaptiveIlluminationShader');
-    expect(directional.shader).toBe('PenumbraProjectionGoboBlendAdaptiveIlluminationShader');
+    expect(point.shader).toBe('PenumbraBlendAdaptiveIlluminationShader');
+    expect(spot.shader).toBe('PenumbraProjectionSpotBlendAdaptiveIlluminationShader');
+    expect(directional.shader).toBe('PenumbraProjectionBlendAdaptiveIlluminationShader');
     expect(seen.emitters).toEqual({ point: 'point', elevated: 'point', spot: 'spot', directional: 'directional' });
   });
 
@@ -135,7 +135,7 @@ test.describe('with a feature switched off for the world', () => {
     expect(seen.status).toMatchObject({ softShadows: true, spot: false, directional: false });
     for (const light of [spot, directional]) {
       expect(light).toMatchObject({ inForce: 'point', source: 'PointLightSource', described: 'point', beam: null, altitude: null, soft: true });
-      expect(light.shader).toBe('PenumbraGoboBlendMaskAdaptiveIlluminationShader');
+      expect(light.shader).toBe('PenumbraBlendMaskAdaptiveIlluminationShader');
     }
     expect([spot.flagged, directional.flagged], 'the flags stay for when the features come back').toEqual(['spot', 'directional']);
     expect(seen.lights.target, "a spotlight's target still emits nothing").toMatchObject({ flagged: 'target', emits: false });

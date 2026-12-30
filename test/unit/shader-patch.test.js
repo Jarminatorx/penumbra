@@ -246,14 +246,18 @@ async function install({ soft, via }) {
   return { ...world, m, lightTypes: { point: world.PointLightSource, spot: m.base.sourceClassOf(m.spot.SPOT_TYPE), directional: m.base.sourceClassOf(m.directional.DIRECTIONAL_TYPE) } };
 }
 
-const stackOf = (Source, classes, animated) => {
+const placed = gobo => ({ document: { documentName: "AmbientLight", config: {}, flags: gobo ? { penumbra: { gobo } } : {} } });
+const WINDOW = { image: "window" };
+
+const stackOf = (Source, classes, animated, gobo = WINDOW) => {
   const source = new Source();
+  source.object = placed(gobo);
   if (animated) source.animation = { illuminationShader: classes.animated, colorationShader: classes.animated };
   return source._configureShaders();
 };
 
 describe("install order", () => {
-  test("penumbra.js lists Soft Shadows before Spot and Directional, and the point lights' gobos after all three", () => {
+  test("penumbra.js lists Soft Shadows before Spot and Directional, and the gobos after all three", () => {
     const entry = readFileSync(new URL("../../scripts/penumbra.js", import.meta.url), "utf8");
     const list = entry.slice(entry.indexOf("start(["));
     const at = id => { const i = list.search(new RegExp(`\\b${id},`)); expect(i, id).toBeGreaterThan(0); return i; };
@@ -306,10 +310,40 @@ for (const soft of [true, false]) {
       }
     });
 
+    test("a light with no gobo carries none of its code, whatever its type and animation", () => {
+      const mask = soft ? ["mask"] : [];
+      for (const animated of [false, true]) {
+        const carried = lightType => stackOf(world.lightTypes[lightType], world.classes, animated, null).illumination.penumbraPatches ?? [];
+        expect(carried("point")).toStrictEqual(mask);
+        expect(carried("spot")).toStrictEqual(["projection", "spot", ...mask]);
+        expect(carried("directional")).toStrictEqual(["projection", ...mask]);
+      }
+    });
+
+    test("a gobo put on a light already drawn reaches its shaders at once, and one taken off is switched off there", () => {
+      for (const Source of Object.values(world.lightTypes)) {
+        const source = new Source();
+        source.object = placed(null);
+        source.object.lightSource = source;
+        const doc = source.object.document;
+        doc.object = source.object;
+        const mesh = source._drawMesh("coloration");
+        expect("pnGoboOn" in mesh.shader.uniforms).toBe(false);
+        doc.flags = { penumbra: { gobo: WINDOW } };
+        world.m.gobo.refreshGobo(doc);
+        expect("pnGoboOn" in mesh.shader.uniforms).toBe(true);
+        expect(source.layers.coloration.shader).toBe(mesh.shader);
+        doc.flags = {};
+        world.m.gobo.refreshGobo(doc);
+        expect(mesh.shader.uniforms.pnGoboOn).toBe(0);
+      }
+    });
+
     describe("a shader that reaches a mesh unpatched", () => {
       for (const lightType of ["point", "spot", "directional"]) {
         test(`${lightType}: swapped at draw, its uniform values kept, on the mesh and the layer`, () => {
           const source = new world.lightTypes[lightType]();
+          source.object = placed(WINDOW);
           const raw = world.classes.late.create();
           raw.uniforms.ratio = 7;
           source.layers.coloration.shader = raw;

@@ -18,6 +18,9 @@ const SOURCES = {
 };
 
 const STACKS = {
+  "point light with no gobo": ["mask"],
+  "spotlight with no gobo": ["projection", "spot", "mask"],
+  "directional light with no gobo": ["projection", "mask"],
   "point light": ["gobo", "mask"],
   "point light, Soft Shadows off": ["gobo"],
   "point light with a shade": ["gobo", "mask", "shade"],

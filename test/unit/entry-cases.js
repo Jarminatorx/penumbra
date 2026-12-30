@@ -274,8 +274,8 @@ export function entryTests(mode = "on") {
       const others = Object.keys(listeners).filter(n => n !== "canvasReady" && listeners[n].some(file => !["host/scene/light-events.js", "host/lifecycle/lifetime.js"].includes(file)));
       expect(Object.fromEntries(others.sort().map(hook => [hook, listeners[hook]]))).toMatchSnapshot();
     });
-    test("light-sheet hooks: the panel and the Volumetrics tab", () => {
-      expect(hooks.renderAmbientLightConfig).toHaveLength(2);
+    test("light-sheet hooks: the gobo's shaders, the panel and the Volumetrics tab", () => {
+      expect(hooks.renderAmbientLightConfig).toHaveLength(3);
     });
     test("scene-config hook: Penumbra's per-scene overrides", () => {
       expect(hooks.renderSceneConfig).toHaveLength(1);

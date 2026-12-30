@@ -116,6 +116,7 @@ exports[`settings and hooks > the files that listen to every other hook, in the 
     "host/scene/surfaces.js",
   ],
   "renderAmbientLightConfig": [
+    "light/gobo/index.js",
     "ui/sections/volumes.js",
     "ui/light-sheet/index.js",
   ],

@@ -50,8 +50,8 @@ function coverRadius(x, y) {
   return far + gridSize();
 }
 
-// A directional light's shaders carry its animation projected round the arrow, and a gobo slot.
-const DIRECTIONAL_PATCHES = ["projection", "gobo"];
+// A directional light's shaders carry its animation projected round the arrow.
+const DIRECTIONAL_PATCHES = ["projection"];
 
 // An animation draws on a disc of PATTERN_SQUARES grid squares round the light's arrow, turned with its direction.
 function projectionValues(source) {
