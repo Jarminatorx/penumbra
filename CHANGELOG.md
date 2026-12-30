@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
-- **Hills and cliffs cast shadows under directional lights.** With Heightmaps on (a version after 0.15.0), the ground shades what lies behind it, softer the farther the shadow falls, and slopes that face away from the light are darker. There is nothing to switch on. Lights with Soft Shadows off, lamps and spotlights don't do this yet, a token in a hill's shadow still counts as lit, and a wall's shadow still falls as on flat ground.
+## 2.13.0
 - **Shadows of a moving light stay in place.** Under an orbiting directional light, a sweeping spotlight or a light with a movement animation, every shadow was drawn a frame's step out of place, and hopped when the light changed direction, as an orbit does at each corner of the map. In a scene without padding, a directional light's shadows also stretched a little, by up to about a third of a square, while it shone from near a corner.
+- Groundwork for light over uneven ground. There is nothing to see from it yet.
 
 ## 2.12.1
 - **The first switch to a spotlight, a directional light or an animated light no longer freezes for two seconds.** Every light carried the code that draws gobos, which takes the browser about a second to prepare for each of a light's shaders. Now only a light with a gobo carries it, and opening a light's window prepares it in the background.
