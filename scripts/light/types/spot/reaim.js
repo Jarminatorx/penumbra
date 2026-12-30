@@ -29,7 +29,7 @@ function flushReaim() {
 const sweep = { frames: null, last: 0 };
 
 export function installSweeps() {
-  sweep.frames = everyFrame("update", "spot.sweep", sweepTick);
+  sweep.frames = everyFrame("early", "spot.sweep", sweepTick);
 }
 function sweepingLights() {
   return (canvas.lighting?.placeables ?? []).filter(l => !l.isPreview && isSource(l.document) && (Number(spotFlags(l.document)?.sweep?.speed) || hasMotion(l.document)));

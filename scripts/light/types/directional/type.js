@@ -42,12 +42,13 @@ function lightPosition(angleDeg, distance) {
   return { x: cx + dx * t, y: cy + dy * t };
 }
 
-// The radius that reaches the furthest scene corner from (x, y).
+// The radius that reaches the furthest scene corner from (x, y). Foundry draws no light wider than maxR, the canvas's
+// diagonal, and a radius over it stretches the shadows, whose mask is placed by the radius asked for.
 function coverRadius(x, y) {
   const r = canvas.dimensions.sceneRect;
   const corners = [[r.x, r.y], [r.right, r.y], [r.x, r.bottom], [r.right, r.bottom]];
   const far = Math.max(...corners.map(([px, py]) => Math.hypot(px - x, py - y)));
-  return far + gridSize();
+  return Math.min(far + gridSize(), canvas.dimensions.maxR || Infinity);
 }
 
 // A directional light's shaders carry its animation projected round the arrow.

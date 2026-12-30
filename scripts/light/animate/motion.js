@@ -161,7 +161,7 @@ function init(host) {
       return { ...data, x: data.x + o.x, y: data.y + o.y };
     } catch (err) { errorOnce("motion.data", `motion`, err); return data; }
   }, "a lamp with a pendulum motion stays still");
-  run.frames = host.everyFrame("update", "motion.lights", tick);
+  run.frames = host.everyFrame("early", "motion.lights", tick);
   host.on("canvasReady", update);
   // storms.warned and storms.notified stay: the GM is told of a light, and notified, once in a session.
   host.onTearDown("motion", () => { run.breathed.clear(); storms.seen.clear(); });

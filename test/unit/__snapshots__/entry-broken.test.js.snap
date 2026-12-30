@@ -341,13 +341,13 @@ exports[`settings and hooks > the work in each slot of a frame, in the order it 
     "lightIcons.dragCopies",
   ],
   "early": [
+    "spot.sweep",
+    "motion.lights",
     "sightPace.catchUp",
   ],
   "end": [],
   "update": [
-    "spot.sweep",
     "volumes.air",
-    "motion.lights",
     "gobo.animate",
   ],
 }

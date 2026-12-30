@@ -44,7 +44,7 @@ export function forgetTurn(id) {
 export const orbitRunning = () => orbit.frames.running;
 
 export function installOrbit() {
-  orbit.frames = everyFrame("update", "directional.orbit", () => { moveLights(orbiting("realtime"), false); });
+  orbit.frames = everyFrame("early", "directional.orbit", () => { moveLights(orbiting("realtime"), false); });
 
   // Re-anchoring the clock on a direction or orbit change lets the light carry on from where it is.
   onLightEvent("preUpdateAmbientLight", "directional.orbitClock", (doc, changes) => {

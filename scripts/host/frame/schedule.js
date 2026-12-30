@@ -5,6 +5,7 @@ import { errorOnce } from "../../core/report.js";
 const HIGH = 25, NORMAL = 0, LOW = -25;
 
 // Slots in frame order: early runs ahead of Foundry's render flags and perception, update after perception, draw just before its render.
+// What moves a light runs early: perception places the light's meshes, and a light moved after it draws its shadows a frame's step out of place.
 // Draw exists because a render to a texture inside Foundry's own work would redirect its drawing.
 const SLOTS = {
   early: { priority: HIGH, tasks: [], attached: false },
