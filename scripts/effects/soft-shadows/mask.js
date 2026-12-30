@@ -12,6 +12,7 @@ import { shouldSoften } from "./config.js";
 import { drawRoofs, dropRoofTarget, releaseRoofs, roofsFor } from "./roofs.js";
 import { beginEase, easesRunning, endEase, stepEases, stopEases } from "./mask-ease.js";
 import { applyMaskUniforms, setEnabled } from "./mask-shader.js";
+import { drawTerrain, dropTerrain, terrainFor } from "./terrain.js";
 import { softSpec, texelStale, viewStale } from "./spec.js";
 import { KEY, debug, lightState, log, perf, recordTiming } from "./state.js";
 import {
@@ -217,7 +218,7 @@ function uvRectOf(source, [rx, ry, rw, rh]) {
 
 // One draw of a light's mask, built on every update and kept only when it differs from the mask drawn:
 // cache, loc: the static walls' graph cache and the faces the bulb stands in; rooms, rloc: the same for the level's closed rooms, or null;
-// roofs: what stands over the walls, or null; dyn, dynSig: the moving walls' part; hull: a far light's coverage; bulb; maskRect, rect, tw, th, uvRect: the target.
+// roofs: what stands over the walls, or null; terrain: the ground that shades the floor, or null; dyn, dynSig: the moving walls' part; hull: a far light's coverage; bulb; maskRect, rect, tw, th, uvRect: the target.
 // queueChanged adds key, baseKey and uniforms.
 function jobFor(source, st, edges, spec) {
   const walls = wallsAround(source, st, edges, spec);
@@ -231,7 +232,7 @@ function jobFor(source, st, edges, spec) {
   st.heights = { ...spec.heights, low: edges.low, finite: walls.finite, dynamic: walls.dynamic };
   const k = pxPerUnit(), surfaces = spec.surfaces.map(({ key, elevation, rings }) => ({ key, z: elevation * k, rings }));
   const roofs = roofsFor(st, surfaces, bulb, walls.segments, `${walls.cache.sig}|${walls.dynSig}`, target.maskRect);
-  return { ...walls, ...target, uvRect, bulb, hull, dyn, roofs };
+  return { ...walls, ...target, uvRect, bulb, hull, dyn, roofs, terrain: terrainFor(source, spec, bulb) };
 }
 
 // What litShare reads: the property names are core/soft-shadows/geometry.js's.
@@ -259,7 +260,7 @@ function uniformsOf({ tw, th, bulb }) {
 // A lighting refresh with the same walls keeps the drawn mask.
 function queueChanged(source, st, job) {
   const rooms = roomsKey(job), lit = litKey(job), dynHull = job.dyn ? job.dyn.hull : null;
-  const key = `${rooms}|${job.dynSig}|${lit}|${dynHull ? dynHull.key : ""}|${job.roofs ? job.roofs.key : ""}|${st.rtGen}`;
+  const key = `${rooms}|${job.dynSig}|${lit}|${dynHull ? dynHull.key : ""}|${job.roofs ? job.roofs.key : ""}|${job.terrain ? job.terrain.key : ""}|${st.rtGen}`;
   if (st.drawnKey === key && !st.job) { perf.unchanged++; return; }
   job.key = key;
   // While only moving walls change, the static part is copied from its own texture.
@@ -341,6 +342,7 @@ export function stopMaskDraws() {
   stopEases();
   pendingDraws.clear();
   dropRoofTarget();
+  dropTerrain();
 }
 
 export function flushDraws() {
@@ -463,6 +465,7 @@ function drawMask(renderer, source) {
     drawStatic(renderer, target, job);
   }
   if (job.roofs) drawRoofs(renderer, target, job, walls => aimWedges(walls, job, 0));
+  if (job.terrain) drawTerrain(renderer, target, job, source);
   st.drawnKey = job.key; st.drawnGen = st.rtGen;
   if (job.uvRect && differs(st.uvRect, job.uvRect)) { st.uvRect = job.uvRect; applyMaskUniforms(source); }
   emit(listeners.drawn, source, { texture: st.rt, rect: job.rect });

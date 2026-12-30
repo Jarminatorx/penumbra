@@ -452,7 +452,8 @@ beforeAll(async () => {
         });
         recordLightType({
           ...stand, id: "dirlike", sizeUnit: "deg",
-          softSpec: () => ({ x: far.x, y: far.y, bulb: R, range: far.range, heights: { z: null, floor: 0 }, rect: rectD, maxTexels: 400,
+          // With `ground`, parallel rays from 45° up.
+          softSpec: () => ({ x: far.x, y: far.y, bulb: R, range: far.range, ...(ground ? { farDir: [Math.cos(t), Math.sin(t), D] } : {}), heights: { z: ground ? D / 20 : null, floor: 0 }, rect: rectD, maxTexels: 400,
             lit: [-400, -300, 400, -300, 400, 300, -400, 300], detect: "hard", hull: true, skipBounds: true, followView: follow })
         });
         class SpotLike extends Base {
@@ -482,7 +483,7 @@ beforeAll(async () => {
         dirWalls.forEach(([ax, ay, bx, by], i) => canvas.edges.set(`d${i}`, { id: `d${i}`, type: "wall", a: { x: ax, y: ay }, b: { x: bx, y: by }, light: 20, direction: 0 }));
         const D = 1e5, t = 200 * Math.PI / 180, R = D * Math.tan(Math.PI / 180);
         const far = { x: D * Math.cos(t), y: D * Math.sin(t), r: R, range: D + 2000 };
-        let follow = false;
+        let follow = false, ground = null;
         const rectD = [-400, -300, 800, 600];
         class DirLike extends Base {
           constructor(...args) { super(...args); descriptorOf(this).lightType = "dirlike"; }
@@ -516,6 +517,30 @@ beforeAll(async () => {
           shadowEast: (() => { const x = 150, y = 70, i = Math.floor((x - mr[0]) / mr[2] * mrt.width), j = Math.floor((y - mr[1]) / mr[3] * mrt.height); return mp[(j * mrt.width + i) * 4] / 255; })(),
           litWest: (() => { const x = -300, y = -30, i = Math.floor((x - mr[0]) / mr[2] * mrt.width), j = Math.floor((y - mr[1]) / mr[3] * mrt.height); return mp[(j * mrt.width + i) * 4] / 255; })()
         };
+        // Heightmaps' ground: a block 100 px tall in the open, which shades what lies east-south-east of it.
+        {
+          const block = tall => ({ x0: -400, y0: -300, cell: 10, cols: 80, rows: 60, floor: 0, max: tall, tolerance: 0.5,
+            h: Float32Array.from({ length: 4800 }, (_, n) => { const x = -395 + 10 * (n % 80), y = -295 + 10 * Math.floor(n / 80); return x > -350 && x < -310 && y > 100 && y < 160 ? tall : 0; }) });
+          const modules = game.modules.get;
+          game.modules.get = id => (id === "heightmaps" ? { active: true, api: { ground: () => ground } } : modules(id));
+          const at = (x, y) => {
+            dl.initialize({ x: -1200, y: -300, bright: 2000, dim: 2000, walls: true, angle: 360, disabled: false });
+            dl.draw(); api.flush();
+            const rt = api.maskFor(dl), rect = api.maskRect(dl), px = canvas.app.renderer.extract.pixels(rt);
+            return px[(Math.floor((y - rect[1]) / rect[3] * rt.height) * rt.width + Math.floor((x - rect[0]) / rect[2] * rt.width)) * 4] / 255;
+          };
+          const behind = [-255, 157], past = [-180, 185];
+          ground = block(5);
+          out.hills = { behind: at(...behind), past: at(...past) };
+          const draws = soft._test.perf().draws;
+          at(...behind);
+          out.hills.drawnAgain = soft._test.perf().draws - draws;
+          ground = block(1);   // a stroke of the Terrain Editor: a new grid
+          out.hills.lowered = at(...behind);
+          ground = null;
+          out.hills.none = at(...behind);
+          game.modules.get = modules;
+        }
         // followView: the mask covers only what's in view (+ margin) at screen density,
         // and is redrawn when a pan leaves it; still matches the CPU reference.
         {
@@ -1057,6 +1082,18 @@ describe("directional-like source", () => {
     expect(d.litWest).toBeLessThan(0.05);
     expect(d.lit).toBeTruthy();
     expect(d.detectHard).toBeTruthy();
+  });
+});
+
+describe("the ground under a directional light", () => {
+  test("a tall block shades the floor away from the light, as far as its height at 45°", () => {
+    expect(result.hills.behind).toBeGreaterThan(0.95);
+    expect(result.hills.past).toBeLessThan(0.05);
+  });
+  test("a lighting refresh over the same ground draws nothing again; new ground does", () => {
+    expect(result.hills.drawnAgain).toBe(0);
+    expect(result.hills.lowered).toBeLessThan(0.05);
+    expect(result.hills.none).toBeLessThan(0.05);
   });
 });
 

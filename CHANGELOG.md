@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- **Hills and cliffs cast shadows under directional lights.** With Heightmaps on (a version after 0.15.0), the ground shades what lies behind it, softer the farther the shadow falls, and slopes that face away from the light are darker. There is nothing to switch on. Lights with Soft Shadows off, lamps and spotlights don't do this yet, a token in a hill's shadow still counts as lit, and a wall's shadow still falls as on flat ground.
+
 ## 2.12.1
 - **The first switch to a spotlight, a directional light or an animated light no longer freezes for two seconds.** Every light carried the code that draws gobos, which takes the browser about a second to prepare for each of a light's shaders. Now only a light with a gobo carries it, and opening a light's window prepares it in the background.
 - **Mist, rays and motes no longer cover a token's labels.** The selection box, name, elevation, bars and status effects stay clear. The air still drifts over the token itself, and looks as it did.

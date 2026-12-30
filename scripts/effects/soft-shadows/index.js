@@ -6,6 +6,7 @@ import { defineFeature, isRunning } from "../../host/lifecycle/feature.js";
 import { flagChanged } from "../../host/scene/flags.js";
 import { sourceRadius, lightSources } from "../../host/scene/lights.js";
 import { onLightSurfacesChanged } from "../../host/scene/surfaces.js";
+import { onTerrainChanged } from "../../host/scene/terrain.js";
 import { patchedShader } from "../../host/render/shader-patch.js";
 import { onShapesFinished } from "../../light/shape/finish.js";
 import { provideMaskService } from "../../light/shape/mask-service.js";
@@ -133,6 +134,7 @@ function installWallHooks(host) {
   // Lighting initializes on a later frame, after the edge clock has advanced the wall epoch.
   host.onDefaultWallHeightChanged(() => reinit());
   onLightSurfacesChanged("softShadows.surfaces", reinit);
+  onTerrainChanged(reinit);
   host.onTearDown("softShadows.caches", () => {
     clearViz();
     cancelViewRefit();
