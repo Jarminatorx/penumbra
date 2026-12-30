@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.12.1
 - **The first switch to a spotlight, a directional light or an animated light no longer freezes for two seconds.** Every light carried the code that draws gobos, which takes the browser about a second to prepare for each of a light's shaders. Now only a light with a gobo carries it, and opening a light's window prepares it in the background.
 - **Mist, rays and motes no longer cover a token's labels.** The selection box, name, elevation, bars and status effects stay clear. The air still drifts over the token itself, and looks as it did.
 
