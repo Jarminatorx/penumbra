@@ -13,10 +13,20 @@ export async function setUp(field, { level = 5, scene }) {
 
   // toLight: degrees, 0 east and 90 south; size: the disc's radius in degrees; rect: the part of the scene, drawn w × h
   // texels; mask: what the walls left in it, [red, green, blue].
-  const draw = ({ toLight, altitude, size, rect, w, h, mask = [0, 0, 0] }) => {
-    const a = toLight * Math.PI / 180, floor = field.floor * k, source = { sourceId: "light", level: null };
+  // lamp: { x, y, elevation, bulb (px), token }, in place of toLight, altitude and size.
+  const jobOf = ({ lamp, toLight, altitude, size, rect, lit = rect }, source) => {
+    if (lamp) {
+      const heights = { z: lamp.elevation > 0 ? lamp.elevation : null, floor: 0, elev: lamp.elevation, levelBase: 0, isToken: Boolean(lamp.token) };
+      return terrain.terrainFor(source, { rect: lit, heights }, { x: lamp.x, y: lamp.y, r: lamp.bulb, z: 0, floor: 0 });
+    }
+    const a = toLight * Math.PI / 180, floor = field.floor * k;
     const bulb = { dir: [Math.cos(a), Math.sin(a), FAR], r: FAR * tan(size), floor, z: floor + FAR * tan(altitude) };
-    const job = { terrain: terrain.terrainFor(source, { rect: scene }, bulb), rect: new Float32Array(rect) };
+    return terrain.terrainFor(source, { rect: scene }, bulb);
+  };
+  const draw = view => {
+    const { rect, w, h, mask = [0, 0, 0] } = view, source = { sourceId: view.lamp ? "lamp" : "light", level: null };
+    const job = { terrain: jobOf(view, source), rect: new Float32Array(rect) };
+    if (!job.terrain) return null;
     const rt = sizedTarget(null, w, h);
     rt.baseTexture.clearColor = [...mask, 1];
     app.renderer.render(new PIXI.Container(), { renderTexture: rt, clear: true });

@@ -29,6 +29,25 @@ function brute(x, y, { toLight, altitude, size }) {
   return hidden / n;
 }
 
+// Lamps, their heights from the ground they stand on: on the floor west of the block, wide and high, and on top of the block.
+const LAMPS = {
+  small: { x: 380, y: 430, elevation: 7, bulb: 6 }, big: { x: 420, y: 620, elevation: 14, bulb: 50 }, onTop: { x: 550, y: 450, elevation: 8, bulb: 6 }
+};
+const BULB_Z = lamp => (heightAt(lamp.x, lamp.y) + lamp.elevation) * K;
+
+// The share of a lamp's bulb that ground hides from a point, by rays over the disc that faces it.
+function bruteLamp(x, y, lamp) {
+  const h0 = heightAt(x, y) * K, z = BULB_Z(lamp), far = Math.hypot(lamp.x - x, lamp.y - y), nx = -(lamp.y - y) / far, ny = (lamp.x - x) / far;
+  let hidden = 0, n = 0;
+  for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) {
+    if (i * i + j * j > 36) continue;
+    n++;
+    const dx = lamp.x + nx * i / 6 * lamp.bulb - x, dy = lamp.y + ny * i / 6 * lamp.bulb - y, dz = z + j / 6 * lamp.bulb - h0, len = Math.hypot(dx, dy);
+    for (let t = CELL; t < len; t += 3) if (heightAt(x + dx * t / len, y + dy * t / len) * K > h0 + dz * t / len) { hidden++; break; }
+  }
+  return hidden / n;
+}
+
 let shown;
 beforeAll(async () => {
   const browser = await launchGL();
@@ -37,11 +56,19 @@ beforeAll(async () => {
     await serve(page, "http://t", "<!doctype html><body></body><script src=\"/pixi.js\"></script>");
     await page.goto("http://t/");
     const h = Array.from({ length: COLS * ROWS }, (_, n) => heightAt((n % COLS + 0.5) * CELL, (Math.floor(n / COLS) + 0.5) * CELL));
-    shown = await page.evaluate(async ({ h, CELL, COLS, ROWS, SCENE, VIEWS }) => {
+    shown = await page.evaluate(async ({ h, CELL, COLS, ROWS, SCENE, VIEWS, LAMPS }) => {
       const { setUp } = await pageImport("http://t/test/render/terrain-page.js");
       const field = { x0: 0, y0: 0, cell: CELL, cols: COLS, rows: ROWS, h: Float32Array.from(h), floor: 0, max: Math.max(...h), tolerance: 0.5 };
       const { draw, k } = await setUp(field, { scene: SCENE }), whole = { rect: SCENE, w: 240, h: 180 }, out = { k };
       for (const [name, view] of Object.entries(VIEWS)) out[name] = draw({ ...view, ...whole });
+      for (const [name, lamp] of Object.entries(LAMPS)) out[name] = draw({ lamp, ...whole });
+      const near = { x: 380, y: 430, bulb: 6 };
+      out.onGround = draw({ lamp: { ...near, elevation: 0 }, ...whole });
+      out.aSquareUp = draw({ lamp: { ...near, elevation: 5 }, ...whole });
+      out.held = draw({ lamp: { ...LAMPS.onTop, elevation: 18, token: true }, ...whole });
+      out.inCave = draw({ lamp: { ...LAMPS.onTop, elevation: 4, token: true }, ...whole });
+      out.under = draw({ lamp: { ...near, elevation: -10 }, ...whole });
+      out.faraway = draw({ lamp: { ...near, elevation: 5 }, ...whole, lit: [5000, 5000, 400, 400] });
       out.again = draw({ ...VIEWS.low, ...whole });
       out.fade = draw({ toLight: 90, altitude: 25, size: 19, rect: [400, 220, 150, 1], w: 150, h: 1 });
       out.overWalls = draw({ ...VIEWS.low, ...whole, mask: [0.5, 0.25, 0] });
@@ -49,7 +76,7 @@ beforeAll(async () => {
       const wide = { ...field, h: Float32Array.from(h, (_, n) => Math.round((n % COLS + 0.5) * CELL / 8 / k / 0.4) * 0.4), max: 8 };
       out.wideSteps = (await setUp(wide, { scene: SCENE })).draw({ toLight: 0, altitude: 9, size: 1, ...whole });
       return out;
-    }, { h, CELL, COLS, ROWS, SCENE, VIEWS });
+    }, { h, CELL, COLS, ROWS, SCENE, VIEWS, LAMPS });
   } finally { await browser.close(); }
 });
 
@@ -70,6 +97,28 @@ for (const name of ["low", "wide", "sharp"]) test(`the block's shadow matches ra
   // Part of this is the ramp's lowest ledge, smoothed as a slope for it is lower than the picture's tolerance.
   expect(sum / n).toBeLessThan(0.013);
   expect(off / n).toBeLessThan(0.01);
+});
+
+for (const name of Object.keys(LAMPS)) test(`the block's shadow from a lamp matches rays followed one by one: ${name}`, () => {
+  let sum = 0, n = 0;
+  for (let y = 302.5; y < 900; y += 15) for (let x = 2.5; x < 1200; x += 15) {
+    if (x > BLOCK.x0 - 30 && x < BLOCK.x1 + 30 && y > BLOCK.y0 - 30 && y < BLOCK.y1 + 30) continue;
+    sum += Math.abs(at(shown[name], x, y) - bruteLamp(x, y, LAMPS[name])); n++;
+  }
+  expect(shown[name].error).toBe(0);
+  // From a lamp on the block, its edge lands over twice as far out on the floor, and so does what the edge is out by.
+  expect(sum / n).toBeLessThan(name === "onTop" ? 0.02 : 0.015);
+});
+
+test("a lamp's height counts from the ground under it, and is a square at least; a token's light is where it is on the map", () => {
+  expect(shown.held.dark).toEqual(shown.onTop.dark);
+  expect(shown.onGround.dark).toEqual(shown.aSquareUp.dark);
+});
+
+test("no shade for a light under the ground or away from it", () => {
+  expect(shown.inCave).toBe(null);
+  expect(shown.under).toBe(null);
+  expect(shown.faraway).toBe(null);
 });
 
 describe("slopes", () => {

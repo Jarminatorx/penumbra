@@ -1,15 +1,15 @@
 import { discSlices, shadowArea } from "../../core/terrain/plan.js";
-import { FIRST, GATHER, GROUND, MOST_TILES, REACH, ROUND, SHADE, SMOOTH } from "../../core/terrain/shaders.js";
+import { FIRST, GATHER, GROUND, LAMP, MOST_TILES, REACH, ROUND, SHADE, SMOOTH } from "../../core/terrain/shaders.js";
 import { later } from "../../host/frame/schedule.js";
 import { dropTarget, halfFloatTargets, sizedTarget } from "../../host/render/gpu.js";
-import { pxPerUnit } from "../../host/scene/canvas.js";
+import { gridSize, pxPerUnit } from "../../host/scene/canvas.js";
 import { lightSources } from "../../host/scene/lights.js";
 import { terrainOf } from "../../host/scene/terrain.js";
 import { quality } from "../../host/settings/quality.js";
 import { makeMesh } from "./walls.js";
 
-// The shade that hills and cliffs cast under a far light. It is worked out once for the scene when the light or the ground
-// changes, and a mask that follows the view only looks it up.
+// The shade that hills and cliffs cast. A light's is worked out once, for the scene or for a lamp's reach, when the light or
+// the ground changes, and its mask only looks it up.
 
 const MAX_SIDE = 4096;
 const IDLE_MS = 2000;
@@ -30,15 +30,36 @@ function knownOf(field) {
   return known.get(field);
 }
 
-// What a mask job needs of the ground, or null. bulb.dir is a far light's rays; other lights take no shade from it yet.
+// What a mask job needs of the ground, or null. bulb.dir is a far light's rays.
 export function terrainFor(source, spec, bulb) {
-  if (!bulb.dir) return null;
   const { terrainCells: cells, terrainSlices: slices } = quality(), field = terrainOf(source.level ?? canvas.level, cells);
   if (!field) return null;
+  return bulb.dir ? farJob(field, spec, bulb, cells, slices) : lampJob(field, spec, bulb, cells, slices);
+}
+
+function farJob(field, spec, bulb, cells, slices) {
   const [x, y, distance] = bulb.dir, altitude = Math.atan2(bulb.z - bulb.floor, distance) * 180 / Math.PI, size = Math.atan2(bulb.r, distance) * 180 / Math.PI;
   const scene = spec.fullRect ?? spec.rect;
   const key = [knownOf(field).id, x.toFixed(5), y.toFixed(5), altitude.toFixed(3), size.toFixed(3), cells, slices, scene.join(",")].join("|");
   return { key, field, toLight: [x, y], altitude, size, cells, slices, scene };
+}
+
+function groundAt({ x0, y0, cell, cols, rows, h, floor }, x, y) {
+  const i = Math.floor((x - x0) / cell), j = Math.floor((y - y0) / cell);
+  return i < 0 || j < 0 || i >= cols || j >= rows ? floor : h[j * cols + i];
+}
+
+// A lamp or spotlight stands on the ground: its elevation counts from there. A token's light is already where it is on the map.
+// Neither shines from lower than a square over the ground, for from the ground itself every bump would throw a long shadow.
+// Null for a light under the ground, as in a cave.
+function lampJob(field, { heights, rect }, bulb, cells, slices) {
+  const [x, y, w, h] = rect, k = pxPerUnit(), ground = groundAt(field, bulb.x, bulb.y);
+  if (x > field.x0 + field.cols * field.cell || y > field.y0 + field.rows * field.cell || x + w < field.x0 || y + h < field.y0) return null;
+  const { isToken, floor, elev, levelBase } = heights;
+  if (isToken ? heights.z < ground - field.tolerance : elev < levelBase) return null;
+  const z = Math.max(ground * k + gridSize(), (isToken ? heights.z ?? floor : ground + elev - levelBase) * k);
+  const lamp = [bulb.x, bulb.y, z, bulb.r];
+  return { key: ["lamp", knownOf(field).id, lamp.map(v => v.toFixed(1)), rect.map(v => v.toFixed(1)), cells, slices].join("|"), field, lamp, rect, cells, slices };
 }
 
 // Source → { key, shade, area }: a light's shade, kept for its rebuilt copy by source id.
@@ -54,7 +75,7 @@ function freeBench() {
   idle = null;
   if (!bench) return;
   bench.field?.destroy(true);
-  for (const rt of [bench.ground, bench.near, bench.far]) dropTarget(rt);
+  for (const rt of [bench.near, bench.far, ...bench.grounds.values()]) dropTarget(rt);
   bench = null;
 }
 
@@ -121,8 +142,6 @@ function layoutOf(renderer, area, slices) {
 }
 
 function benchFor(renderer, area, layout) {
-  bench ??= {};
-  bench.ground = floatTarget(renderer, bench.ground, area);
   const sheet = { cols: layout.cols * layout.across, rows: layout.rows * layout.down };
   for (const name of ["near", "far"]) bench[name] = floatTarget(renderer, bench[name], sheet, layout.type);
 }
@@ -136,33 +155,42 @@ function fieldTexture(field) {
   });
 }
 
-// Kept while a light turns over the same ground.
-function drawGround(renderer, field, area, k) {
+// Kept while lights turn and move over the same ground: one for far lights, one for lamps.
+const MOST_GROUNDS = 2;
+function groundFor(renderer, field, area, k) {
   const key = [knownOf(field).id, area.x0, area.y0, area.cell, area.cols, area.rows, k].join("|");
-  if (bench.groundKey === key) return;
-  bench.groundKey = key;
+  bench ??= { grounds: new Map() };
+  if (bench.grounds.has(key)) return bench.grounds.get(key);
+  if (bench.grounds.size >= MOST_GROUNDS) {
+    const [oldest, rt] = bench.grounds.entries().next().value;
+    dropTarget(rt);
+    bench.grounds.delete(oldest);
+  }
+  let ground = floatTarget(renderer, null, area);
   const mesh = meshOf("ground", GROUND, { uField: texture(), uFieldAt: vec(0, 0, 1), uFieldSize: vec(1, 1), uFloor: 0, uScale: 1 });
-  pass(renderer, mesh, bench.ground, {
+  pass(renderer, mesh, ground, {
     uField: fieldTexture(field), uFieldAt: vec((field.x0 - area.x0) / field.cell, (field.y0 - area.y0) / field.cell, area.cell / field.cell),
     uFieldSize: vec(field.cols, field.rows), uFloor: field.floor, uScale: k
   });
   const smooth = meshOf("smooth", SMOOTH, { uGround: texture(), uApart: 1, uStep: 1 });
   let spare = floatTarget(renderer, null, area);
   for (let apart = 1; apart <= SMOOTH_CELLS; apart *= 2) {
-    pass(renderer, smooth, spare, { uGround: bench.ground, uApart: apart, uStep: SMOOTH_STEP * field.tolerance * k });
-    [bench.ground, spare] = [spare, bench.ground];
+    pass(renderer, smooth, spare, { uGround: ground, uApart: apart, uStep: SMOOTH_STEP * field.tolerance * k });
+    [ground, spare] = [spare, ground];
   }
   const round = meshOf("round", ROUND, { uGround: texture() });
-  pass(renderer, round, spare, { uGround: bench.ground });
-  [bench.ground, spare] = [spare, bench.ground];
+  pass(renderer, round, spare, { uGround: ground });
+  [ground, spare] = [spare, ground];
   dropTarget(spare);
+  bench.grounds.set(key, ground);
+  return ground;
 }
 
 const many = size => new Float32Array(MOST_TILES * size);
 const tiled = (...uniforms) => Object.assign({ uTiles: vec(1, 1), uStepUv: many(4), uDrop: many(4) }, ...uniforms);
 
 // S for some of the slices, two to a tile, in bench.near.
-function spread(renderer, toLight, area, layout, slices) {
+function spread(renderer, ground, toLight, area, layout, slices) {
   const { cell, passes } = layout, angle = Math.atan2(toLight[1], toLight[0]), across = cell / (area.cols * area.cell), down = cell / (area.rows * area.cell);
   const uStepUv = many(4), uDrop = many(4);
   slices.forEach(({ turn, low, high }, i) => {
@@ -173,7 +201,7 @@ function spread(renderer, toLight, area, layout, slices) {
   const first = meshOf("first", FIRST, tiled({ uGround: texture() }), null, tileQuads);
   const reach = meshOf("reach", REACH, tiled({ uS: texture(), uInset: vec(0, 0), uReach: 1 }), null, tileQuads);
   first.size = reach.size = 6 * layout.tiles;
-  pass(renderer, first, bench.near, { uGround: bench.ground, ...each });
+  pass(renderer, first, bench.near, { uGround: ground, ...each });
   for (let i = 0; i < passes; i++) {
     pass(renderer, reach, bench.far, { uS: bench.near, uReach: 4 ** i, uInset: insetOf(layout), ...each });
     [bench.near, bench.far] = [bench.far, bench.near];
@@ -182,13 +210,13 @@ function spread(renderer, toLight, area, layout, slices) {
 
 const insetOf = ({ cols, rows }) => vec(0.5 / cols, 0.5 / rows);
 
-function workOut(renderer, terrain, old) {
+function farShade(renderer, terrain, old) {
   const { field, toLight, altitude, size } = terrain, k = pxPerUnit();
   const slices = discSlices(altitude, size, terrain.slices);
   const area = shadowArea(field, (field.max - knownOf(field).low) * k, toLight, slices, terrain.scene, terrain.cells, MAX_SIDE);
   const layout = layoutOf(renderer, area, slices), rise = Math.tan(altitude * Math.PI / 180) * area.cell;
+  const ground = groundFor(renderer, field, area, k);
   benchFor(renderer, area, layout);
-  drawGround(renderer, field, area, k);
   const shade = sizedTarget(old, area.cols, area.rows, { type: PIXI.TYPES.HALF_FLOAT, scaleMode: PIXI.SCALE_MODES.LINEAR });
   shade.baseTexture.clearColor = [0, 0, 0, 0];
   const gather = meshOf("gather", GATHER, {
@@ -198,9 +226,9 @@ function workOut(renderer, terrain, old) {
   for (let i = 0; i < slices.length; i += 2 * layout.tiles) {
     const some = slices.slice(i, i + 2 * layout.tiles), uWeight = many(2);
     uWeight.set(some.map(({ weight }) => weight));
-    spread(renderer, toLight, area, layout, some);
+    spread(renderer, ground, toLight, area, layout, some);
     pass(renderer, gather, shade, {
-      uGround: bench.ground, uS: bench.near, uTiles: vec(layout.across, layout.down), uInset: insetOf(layout), uCount: layout.tiles, uWeight,
+      uGround: ground, uS: bench.near, uTiles: vec(layout.across, layout.down), uInset: insetOf(layout), uCount: layout.tiles, uWeight,
       uGive: GIVE * field.tolerance * k, uSlope: i ? 0 : 1, uCellUv: vec(1 / area.cols, 1 / area.rows), uLight: vec(...toLight, rise),
       uSpan: SLOPE_CELLS
     }, i === 0);
@@ -208,11 +236,29 @@ function workOut(renderer, terrain, old) {
   return { key: terrain.key, shade, area: vec(area.x0, area.y0, area.cols * area.cell, area.rows * area.cell) };
 }
 
+// Cells of floor round the ground, which stand for all that lies past it.
+const RIM = 10;
+function lampShade(renderer, { key, field, lamp, rect, cells, slices }, old) {
+  const k = pxPerUnit(), { cell } = field, [x, y, w, h] = rect;
+  const area = { x0: field.x0 - RIM * cell, y0: field.y0 - RIM * cell, cell, cols: field.cols + 2 * RIM, rows: field.rows + 2 * RIM };
+  const ground = groundFor(renderer, field, area, k), texel = Math.max(cell, Math.max(w, h) / (0.75 * Math.sqrt(cells)));
+  const shade = sizedTarget(old, Math.max(1, Math.ceil(w / texel)), Math.max(1, Math.ceil(h / texel)), { scaleMode: PIXI.SCALE_MODES.LINEAR });
+  const mesh = meshOf("lamp", LAMP, {
+    uGround: texture(), uRect: vec(0, 0, 1, 1), uGroundRect: vec(0, 0, 1, 1), uLamp: vec(0, 0, 0, 0), uCell: 1, uCellUv: vec(0, 0), uGive: 0, uSpan: 1, uSpots: 1, uMost: 1
+  });
+  pass(renderer, mesh, shade, {
+    uGround: ground, uRect: vec(...rect), uGroundRect: vec(area.x0, area.y0, area.cols * cell, area.rows * cell), uLamp: vec(...lamp),
+    uCell: cell, uCellUv: vec(1 / area.cols, 1 / area.rows), uGive: GIVE * field.tolerance * k, uSpan: SLOPE_CELLS,
+    uSpots: Math.max(2, Math.round(slices / 8)), uMost: 4 * slices
+  }, true);
+  return { key, shade, area: vec(x, y, w, h) };
+}
+
 function shadeFor(renderer, source, terrain) {
   const id = keepId(source), was = kept.get(id);
   if (was?.key === terrain.key && !was.shade.destroyed) return was;
   dropGone();
-  const made = workOut(renderer, terrain, was?.shade);
+  const made = (terrain.lamp ? lampShade : farShade)(renderer, terrain, was?.shade);
   kept.set(id, made);
   idle?.cancel();
   idle = later("softShadows.terrainIdle", IDLE_MS, freeBench);

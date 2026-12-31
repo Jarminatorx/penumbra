@@ -133,6 +133,12 @@ void main() {
   fragColor = most;
 }` };
 
+const SLOPE_OF = `// The gentler of the slopes on the point's two sides: at a cliff's edge the level side counts, not the drop.
+float slopeOf(vec2 uv, float mid, vec2 d) {
+  float ahead = texture(uGround, uv + d).r - mid, behind = mid - texture(uGround, uv - d).r;
+  return ahead * behind <= 0.0 ? 0.0 : abs(ahead) < abs(behind) ? ahead : behind;
+}`;
+
 // Red: the share of the disc these slices hide. Green: how much darker the slope is than level ground, with uSlope 1.
 export const GATHER = { vert: VERT, frag: `${HEAD}
 uniform sampler2D uGround;
@@ -146,11 +152,7 @@ uniform float uSlope;
 uniform vec2 uCellUv;
 uniform vec3 uLight;       // towards the light, over a cell: x, y and rise
 uniform float uSpan;       // cells a slope is measured over, each way
-// The gentler of the slopes on the point's two sides: at a cliff's edge the level side counts, not the drop.
-float slopeOf(float mid, vec2 d) {
-  float ahead = texture(uGround, vUv + d).r - mid, behind = mid - texture(uGround, vUv - d).r;
-  return ahead * behind <= 0.0 ? 0.0 : abs(ahead) < abs(behind) ? ahead : behind;
-}
+${SLOPE_OF}
 float hidden(vec2 s, float h) {
   float low = s.x - h, high = h + uGive - s.y;
   if (low <= 0.0) return 0.0;
@@ -160,7 +162,7 @@ void main() {
   vec2 both = texture(uGround, vUv).rg;
   float h = both.g, dark = 0.0, hid = 0.0;
   if (uSlope > 0.5) {
-    vec2 g = vec2(slopeOf(both.r, vec2(uSpan * uCellUv.x, 0.0)), slopeOf(both.r, vec2(0.0, uSpan * uCellUv.y))) / uSpan;
+    vec2 g = vec2(slopeOf(vUv, both.r, vec2(uSpan * uCellUv.x, 0.0)), slopeOf(vUv, both.r, vec2(0.0, uSpan * uCellUv.y))) / uSpan;
     dark = clamp(dot(g, uLight.xy) / uLight.z, 0.0, 1.0);
   }
   vec2 uv = clamp(vUv, uInset, 1.0 - uInset);
@@ -170,6 +172,48 @@ void main() {
     hid += hidden(s.rg, h) * uWeight[i].x + hidden(s.ba, h) * uWeight[i].y;
   }
   fragColor = vec4(hid, dark, 0.0, 0.0);
+}` };
+
+// The same for a lamp: from each point, the ground is followed to a few spots side by side across the bulb. Four neighbours
+// take different spots, and SHADE's softening evens them out.
+export const LAMP = { vert: VERT, frag: `${HEAD}
+uniform sampler2D uGround;
+uniform vec4 uRect;        // the shaded area in px
+uniform vec4 uGroundRect;  // the ground's in px
+uniform vec4 uLamp;        // x, y, height and radius of the bulb
+uniform float uCell;       // the ground's cell
+uniform vec2 uCellUv;
+uniform float uGive;
+uniform float uSpan;
+uniform int uSpots;
+uniform int uMost;         // steps on the way to the bulb
+const float STEP = 1.25;       // cells
+const float LOWEST = 0.5;      // a lamp shades slopes as if it stood at least this steep: a low one would blacken every bump
+${SLOPE_OF}
+void main() {
+  vec2 p = uRect.xy + vUv * uRect.zw, uv = (p - uGroundRect.xy) / uGroundRect.zw, both = texture(uGround, uv).rg;
+  vec2 to = uLamp.xy - p;
+  float far = max(length(to), 1e-3), h = both.g;
+  to /= far;
+  vec2 g = vec2(slopeOf(uv, both.r, vec2(uSpan * uCellUv.x, 0.0)), slopeOf(uv, both.r, vec2(0.0, uSpan * uCellUv.y))) / (uSpan * uCell);
+  float dark = clamp(dot(g, to) / max((uLamp.z - h) / far, LOWEST), 0.0, 1.0);
+  ivec2 c = ivec2(gl_FragCoord.xy) & 1;
+  float hid = 0.0, total = 0.0, first = float(c.x ^ c.y) * 2.0 + float(c.y);
+  for (int i = 0; i < uSpots; i++) {
+    float across = (float(4 * i) + first + 0.5) / float(2 * uSpots) - 1.0, half_ = sqrt(1.0 - across * across);
+    vec2 way = uLamp.xy + vec2(-to.y, to.x) * across * uLamp.w - p;
+    float len = max(length(way), 1e-3), pace = max(STEP * uCell, len / float(uMost)), most = -1e9;
+    for (int j = 1; j < uMost; j++) {
+      float t = float(j) * pace / len;
+      if (t >= 1.0) break;
+      // How high a ray over the ground here meets the bulb's upright.
+      most = max(most, h + (texture(uGround, uv + way * t / uGroundRect.zw).g - h - uGive) / t);
+    }
+    float up = max(uLamp.w * half_, 0.5);
+    hid += half_ * clamp((most - uLamp.z + up) / (2.0 * up), 0.0, 1.0);
+    total += half_;
+  }
+  fragColor = vec4(hid / total, dark, 0.0, 1.0);
 }` };
 
 // Into a light's mask: the ground's shade over what the mask holds, softened by a cell, so that the cells of a round
