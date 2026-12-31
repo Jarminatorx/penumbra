@@ -99,7 +99,9 @@ flat out vec4 vDrop;
 void main() {
   int i = int(aTile + 0.5);
   vUv = aPos; vStep = uStepUv[i]; vDrop = uDrop[i];
-  vTile = vec2(mod(aTile, uTiles.x), floor(aTile / uTiles.x));
+  // In whole numbers: a card may make 3.0 / 3.0 a little less than 1.
+  int across = int(uTiles.x + 0.5);
+  vTile = vec2(float(i % across), float(i / across));
   gl_Position = vec4((projectionMatrix * vec3((vTile + aPos) / uTiles * uSize, 1.0)).xy, 0.0, 1.0);
 }`;
 const IN_TILE = `flat in vec2 vTile;
@@ -162,7 +164,7 @@ void main() {
     dark = clamp(dot(g, uLight.xy) / uLight.z, 0.0, 1.0);
   }
   vec2 uv = clamp(vUv, uInset, 1.0 - uInset);
-  int across = int(uTiles.x);
+  int across = int(uTiles.x + 0.5);
   for (int i = 0; i < uCount; i++) {
     vec4 s = texture(uS, (vec2(float(i % across), float(i / across)) + uv) / uTiles);
     hid += hidden(s.rg, h) * uWeight[i].x + hidden(s.ba, h) * uWeight[i].y;
