@@ -13,6 +13,9 @@ const FALLBACK = Object.freeze({
   // Its `patches`, flat polygons, are the floor it may light through roofs' holes, which its hard shape may leave out;
   // `reaches(x, y)` says whether a point lies in its radius or pool.
   litTest: () => null,
+  // `{ key, cells(grid, onLate) }`: the share of the light that hills and cliffs keep from each cell of a Bounce grid, as the
+  // mask draws it. Null where no ground shades it. `key` changes with the shade; onLate is called when newer cells arrive.
+  groundShade: () => null,
   // `{ texture, rect, darkness }`, rect `[x, y, w, h]` in scene px; a shader decodes a texel with MASK_DECODE_GLSL. Null without a mask.
   maskOf: () => null,
   // Calls listener(source) after each draw of the source's mask; returns a function that ends the subscription.

@@ -532,6 +532,43 @@ beforeAll(async () => {
           const behind = [-255, 157], past = [-180, 185];
           ground = block(5);
           out.hills = { behind: at(...behind), past: at(...past) };
+          // The same shade on a Bounce grid: each cell against the mask, where no wall shades it.
+          const { MASK_SERVICE } = await pageImport("/scripts/effects/soft-shadows/service.js");
+          const grid = { rect: { x: -400, y: -300, width: 800, height: 600 }, cell: 25, w: 32, h: 24 };
+          const cellAt = (cells, x, y) => cells[Math.floor((y + 300) / 25) * 32 + Math.floor((x + 400) / 25)];
+          const inMask = () => {
+            const rt = api.maskFor(dl), rect = api.maskRect(dl), px = canvas.app.renderer.extract.pixels(rt);
+            return (x, y) => px[(Math.floor((y - rect[1]) / rect[3] * rt.height) * rt.width + Math.floor((x - rect[0]) / rect[2] * rt.width)) * 4] / 255;
+          };
+          const worst = cells => {
+            const mask = inMask();
+            let most = 0, dark = 0;
+            for (let j = 14; j < 24; j++) for (let i = 0; i < 9; i++) {
+              const x = -400 + 25 * (i + 0.5), y = -300 + 25 * (j + 0.5);
+              most = Math.max(most, Math.abs(cellAt(cells, x, y) - mask(x, y)));
+              if (cellAt(cells, x, y) > 0.5) dark++;
+            }
+            return { most, dark };
+          };
+          const shade = MASK_SERVICE.groundShade(dl), first = shade.cells(grid);
+          out.bounce = { first: worst(first), again: shade.cells(grid) === first };
+          // The light turns: the old cells at once, the new ones when the card has them.
+          dl.initialize({ x: -1200, y: -300, bright: 2000, dim: 2000, walls: true, angle: 360, disabled: false });
+          ground = block(2);
+          at(...behind);
+          const moved = MASK_SERVICE.groundShade(dl);
+          let late = 0;
+          out.bounce.movedKey = moved.key !== shade.key;
+          out.bounce.stale = moved.cells(grid, () => { late++; }) === first;
+          for (let i = 0; i < 100 && !late; i++) { canvas.app.ticker.update(performance.now()); await new Promise(r => setTimeout(r, 10)); }
+          out.bounce.late = late;
+          out.bounce.second = worst(moved.cells(grid));
+          out.bounce.glError = canvas.app.renderer.gl.getError();
+          ground = null;
+          at(...behind);
+          out.bounce.none = MASK_SERVICE.groundShade(dl);
+          ground = block(5);
+          at(...behind);
           const draws = soft._test.perf().draws;
           at(...behind);
           out.hills.drawnAgain = soft._test.perf().draws - draws;
@@ -1122,6 +1159,20 @@ describe("the ground under a directional light", () => {
     expect(result.hills.lowered).toBeLessThan(0.05);
     expect(result.hills.none).toBeLessThan(0.05);
   });
+});
+
+describe("the ground's shade for Bounce", () => {
+  test("each cell of its grid has what the mask draws there", () => {
+    expect(result.bounce.first.dark).toBeGreaterThan(3);
+    expect(result.bounce.first.most).toBeLessThan(0.2);
+    expect(result.bounce.again).toBe(true);
+  });
+  test("a changed shade gives the last cells at once, and the new ones when the card has them", () => {
+    expect(result.bounce).toMatchObject({ movedKey: true, stale: true, late: 1, glError: 0 });
+    expect(result.bounce.second.most).toBeLessThan(0.2);
+    expect(result.bounce.second.dark).toBeLessThan(result.bounce.first.dark);
+  });
+  test("none once no ground shades the light", () => { expect(result.bounce.none).toBe(null); });
 });
 
 describe("a wall and a lamp on uneven ground", () => {

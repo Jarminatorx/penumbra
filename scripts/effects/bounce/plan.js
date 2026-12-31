@@ -12,6 +12,7 @@ import { lightHeights } from "../../host/walls/heights.js";
 import { describeLight } from "../../light/descriptor.js";
 import { goboConfig } from "../../light/gobo/config.js";
 import { goboTint } from "../../light/gobo/textures.js";
+import { maskService } from "../../light/shape/mask-service.js";
 import { areaWalls, lightWalls, polySig, segInBox, standingWalls } from "./areas.js";
 import { bounceFlags, sceneLook, spreadOf } from "./config.js";
 import { setTargets } from "./draw.js";
@@ -35,16 +36,26 @@ function sceneAreas(aw, rect, g, Clipper) {
 // A lamp's gobo darkens from its Bright circle to its edge. An even lift showed there as a pale disc behind the pattern.
 export const goboFade = ({ x, y }, bright, r) => [x, y, r, Math.min(bright / r, SIMPLE.tintFadeFrom)];
 
+// Light source → the ground shade it was last planned by; null for none.
+const plannedShade = new WeakMap();
+function groundShadeFor({ source }, onLate) {
+  const shade = maskService().groundShade(source);
+  plannedShade.set(source, shade?.key ?? null);
+  return shade?.cells(simpleState.grid, () => onLate?.(source)) ?? null;
+}
+// Whether the ground shades a planned light another way by now.
+export const shadeMoved = source => plannedShade.has(source) && plannedShade.get(source) !== (maskService().groundShade(source)?.key ?? null);
+
 // The cells a bouncing light lands on, with a lamp's range and zones; null when it lights nothing.
 // `lampLit` keeps a lamp's lit cells for its Shadow Tint.
 function landingOf(e, plan) {
   const none = () => [0, 0, 0, 0];
   // The landing is cached while the light and walls stay the same.
   if (e.lightType === "directional") {
-    const litC = landingCells(simpleState.grid, plan.landing(e));
+    const litC = landingCells(simpleState.grid, plan.landing(e), plan.shade(e));
     return { litC, seed: edgeSeed(litC), circle: null, own: none(), fade: none() };
   }
-  const litC = lampLitCells(simpleState.grid, e.source);
+  const litC = lampLitCells(simpleState.grid, e.source, plan.shade(e));
   plan.lampLit.set(e.key, litC);
   if (!litC) return null;
   const d = e.source.data ?? {};
@@ -100,14 +111,14 @@ const tintEntry = (e, area, index, g) => ({ key: `tint|${e.key}|${index}`, light
 function tintLight(e, plan) {
   const { g, areas, areaIndex } = plan;
   if (e.lightType === "directional") {
-    const litC = landingCells(simpleState.grid, plan.landing(e));
+    const litC = landingCells(simpleState.grid, plan.landing(e), plan.shade(e));
     return planByCells({ grid: simpleState.grid, ids: simpleState.ids, areas, litC })
       .map(p => ({ ...tintEntry(e, p.area, areaIndex.get(p.area), g), near: 0, share: p.share }));
   }
   const d = e.source.data ?? {};
   const r = sourceRadius(e.source);
   if (!(r > 0)) return [];
-  const litC = plan.lampLit.has(e.key) ? plan.lampLit.get(e.key) : lampLitCells(simpleState.grid, e.source);
+  const litC = plan.lampLit.has(e.key) ? plan.lampLit.get(e.key) : lampLitCells(simpleState.grid, e.source, plan.shade(e));
   // A spotlight tints only its beam's pool: its range covers the whole map.
   const mask = describeLight(e.source).pool ? poolMask(simpleState.grid, e.source, d.x, d.y, r) : null;
   // A point light's tint ends in a true circle; a spotlight's follows its beam.
@@ -184,8 +195,9 @@ function doorEntries(entries, doors, { areas, g, Clipper }, withTints) {
 }
 
 // Plans every bouncing light's lifts and door glows; they ease to their new values (simpleTick) or take them at once (`instant`).
+// `onLate(source)` runs when a light's newer ground shade is here to plan from.
 // `onKept` runs when a directional light keeps its last landing area while the walls move.
-export function rebuildSimple({ instant = false, wallsBusy = false, onKept } = {}) {
+export function rebuildSimple({ instant = false, wallsBusy = false, onKept, onLate } = {}) {
   const Clipper = globalThis.ClipperLib;
   if (!Clipper) errorOnce("bounce.clipper", "ClipperLib is missing; Bounce and Shadow Tint light nothing", new Error("globalThis.ClipperLib is undefined"));
   const list = Clipper ? emitters() : [];
@@ -205,7 +217,8 @@ export function rebuildSimple({ instant = false, wallsBusy = false, onKept } = {
     areaIndex: new Map(areas.map((a, i) => [a, i])),
     landing: e => directionalLit(e, { stale: wallsBusy, onKept }) ?? [],
     // A lamp with both Bounce and a Shadow Tint has its lit ground worked out once per plan.
-    lampLit: new Map()
+    lampLit: new Map(),
+    shade: e => groundShadeFor(e, onLate)
   };
   const entries = [];
   for (const e of list) {

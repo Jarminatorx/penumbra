@@ -2,7 +2,7 @@ import { DEFAULT_SPREAD } from "../../core/bounce/simple.js";
 import { FLAGS } from "../../core/flag-schema.js";
 import { MODULE_ID } from "../../core/ids.js";
 import { defineFeature, isRunning } from "../../host/lifecycle/feature.js";
-import { flagChanged, flagPrefix, readFlag } from "../../host/scene/flags.js";
+import { flagChanged, flagPrefix } from "../../host/scene/flags.js";
 import { isLookOnly } from "../../host/frame/interaction.js";
 import { later } from "../../host/frame/schedule.js";
 import { flatChange } from "../../host/scene/light-events.js";
@@ -13,16 +13,14 @@ import { areaWalls } from "./areas.js";
 import { bounceFlags, typeBounces } from "./config.js";
 import { placeSee, placeSimple, resetSimple, simpleTick } from "./draw.js";
 import { colorOf, dirLitCache, lampLitCells } from "./emitters.js";
-import { rebuildSimple } from "./plan.js";
+import { rebuildSimple, shadeMoved } from "./plan.js";
 import { installLitRule, simpleLitAt } from "./rules.js";
-import { cancelPending, orbitThrottle, planNow, schedule, state, throttle, wallsMoving } from "./scheduling.js";
+import { cancelPending, gapOf, planNow, schedule, state, throttle, wallsMoving } from "./scheduling.js";
 import { FEATURE, S, setDebug, simpleState } from "./state.js";
 import { reportError } from "../../core/report.js";
 
 export { bounceFlags, given, typeBounces, previewScene, sceneLook, worldGet } from "./config.js";
 export { lookChanged } from "./scheduling.js";
-
-const isOrbiting = doc => { const o = readFlag(doc, FLAGS.directional)?.orbit; return !!o && o !== "off"; };
 
 function registerSettings() {
   game.settings.register(MODULE_ID, S("enabled"), {
@@ -88,13 +86,15 @@ function init(host) {
     const doc = this.document;
     // A sheet slider that changes only the light's look leaves the plan alone: the save replans.
     if (isLookOnly()) return out;
-    if (lightType(doc) === "directional" && isOrbiting(doc) && !this.isPreview) schedule(orbitThrottle());
-    else if (lightType(doc) === "directional" || bounceFlags(doc).on) schedule();
+    if (lightType(doc) === "directional" || bounceFlags(doc).on) schedule(gapOf(doc, this.isPreview));
     // A light with a Shadow Tint, or one that had it, plans again.
     else if ((this.lightSource && maskService().shadowTintOf(this.lightSource)) || simpleState.tintLights.has(`AmbientLight.${doc.id}`)) schedule();
     return out;
   }, "Bounce keeps its plan when a light moves");
-  host.on("canvasReady", () => schedule());
+  // A mask is drawn some frames after its light moved, and the ground's shade with it. Asked for once every feature has started.
+  let stopShade = null;
+  const shadeDrawn = source => { if (shadeMoved(source)) schedule(gapOf(source.object?.document, source.isPreview)); };
+  host.on("canvasReady", () => { stopShade ??= maskService().onMaskDrawn(shadeDrawn); schedule(); });
   host.onTearDown("bounce", () => { frames.stop(); cancelPending(); resetSimple(); simpleState.areas = null; simpleState.grid = null; dirLitCache.clear(); });
   // The draw slot runs just before Foundry renders, after its perception updates, so the lifts keep up with the frame.
   frames = host.everyFrame("draw", "bounce.lifts", tick);

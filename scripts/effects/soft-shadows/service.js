@@ -4,6 +4,7 @@ import { lightHeights } from "../../host/walls/heights.js";
 import { sourceRadius } from "../../host/scene/lights.js";
 import { shouldSoften, lightConfig, angularSize } from "./config.js";
 import { litTest } from "./detection.js";
+import { groundShade } from "./ground-shade.js";
 import { onMaskDrawn } from "./mask.js";
 import { KEY } from "./state.js";
 
@@ -35,6 +36,10 @@ export const MASK_SERVICE = {
     catch (err) { errorOnce("soft.tintIsDim", "Soft Shadows couldn't say whether a Shadow Tint is dim light; it reveals no token", err); return false; }
   },
   litTest: source => litTest(source),
+  groundShade(source) {
+    try { return groundShade(source); }
+    catch (err) { errorOnce("soft.groundShade", "Soft Shadows couldn't say what hills shade; Bounce counts the ground there as lit", err); return null; }
+  },
   // For Volumetrics: uvRect is the rect the mask was last drawn at.
   maskOf(source) {
     try {

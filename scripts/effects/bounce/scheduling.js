@@ -1,4 +1,7 @@
 import { edgesMovedAt } from "../../host/walls/edge-clock.js";
+import { FLAGS } from "../../core/flag-schema.js";
+import { readFlag } from "../../host/scene/flags.js";
+import { lightType } from "../../host/scene/lights.js";
 import { quality } from "../../host/settings/quality.js";
 import { later } from "../../host/frame/schedule.js";
 import { worldGet } from "./config.js";
@@ -11,7 +14,9 @@ import { isRunning } from "../../host/lifecycle/feature.js";
 // Rebuild at most this often (ms): moving lights ask many times a second. An orbiting directional light plans only every
 // orbitBounceMs: its patches creep, and the bounce catches up in steps.
 export const throttle = () => quality().bounceMs;
-export const orbitThrottle = () => quality().orbitBounceMs;
+const orbitThrottle = () => quality().orbitBounceMs;
+const isOrbiting = doc => { const o = readFlag(doc, FLAGS.directional)?.orbit; return !!o && o !== "off"; };
+export const gapOf = (doc, isPreview = false) => (doc && !isPreview && lightType(doc) === "directional" && isOrbiting(doc) ? orbitThrottle() : throttle());
 
 // `instant`: the plan that waits shows at once, with no glide.
 export const state = { timer: null, timerGap: 0, last: 0, movingUntil: 0, settleTimer: null, instant: false };
@@ -22,7 +27,7 @@ function plan() {
   if (!canvas?.ready || !canvas.lighting) return;
   // The world switch works live, with no reload.
   if (worldGet("enabled") === false) { resetSimple(); return; }
-  try { rebuildSimple({ instant, wallsBusy: wallsBusyFor() > 0, onKept: waitForWalls }); }
+  try { rebuildSimple({ instant, wallsBusy: wallsBusyFor() > 0, onKept: waitForWalls, onLate: source => schedule(gapOf(source.object?.document, source.isPreview)) }); }
   catch (err) { errorOnce("bounce.plan", `bounce | failed to plan the bounce`, err); }
 }
 

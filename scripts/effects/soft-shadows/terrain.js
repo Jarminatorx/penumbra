@@ -6,6 +6,7 @@ import { gridSize, pxPerUnit } from "../../host/scene/canvas.js";
 import { lightSources } from "../../host/scene/lights.js";
 import { fieldId, groundAt, terrainOf } from "../../host/scene/terrain.js";
 import { quality } from "../../host/settings/quality.js";
+import { KEY } from "./state.js";
 import { makeMesh } from "./walls.js";
 
 // The shade that hills and cliffs cast. A light's is worked out once, for the scene or for a lamp's reach, when the light or
@@ -58,7 +59,7 @@ function lampJob(field, { heights, rect }, bulb, cells, slices) {
 
 // Source → { key, shade, area }: a light's shade, kept for its rebuilt copy by source id.
 const kept = new Map();
-const keepId = source => `${source.isPreview ? "preview:" : ""}${source.sourceId}`;
+export const keepId = source => `${source.isPreview ? "preview:" : ""}${source.sourceId}`;
 
 // Shared by every light, and freed when none has been worked out for a while: the field, the ground, and S twice over.
 let bench = null, idle = null;
@@ -262,11 +263,22 @@ function shadeFor(renderer, source, terrain) {
 // Over a finished mask.
 export function drawTerrain(renderer, target, { terrain, rect }, source) {
   if (!halfFloatTargets(renderer)) return;
-  const { shade, area } = shadeFor(renderer, source, terrain);
-  const mesh = meshOf("shade", SHADE, { uShade: texture(), uRect: vec(0, 0, 1, 1), uArea: vec(0, 0, 1, 1), uCellUv: vec(0, 0) }, PIXI.BLEND_MODES.NORMAL);
+  const made = shadeFor(renderer, source, terrain);
   // Only red: a limited wall's share, in green, is counted on its own.
   const { gl } = renderer;
   gl.colorMask(true, false, false, false);
-  try { pass(renderer, mesh, target, { uShade: shade, uRect: rect, uArea: area, uCellUv: vec(1 / shade.width, 1 / shade.height) }); }
+  try { paintShade(renderer, target, made, rect); }
   finally { gl.colorMask(true, true, true, true); }
+}
+
+// A light's shade as its mask last drew it: { key, shade, area }, or null.
+export function shadeOn(source) {
+  const st = source?.[KEY], made = st?.on && st.terrainKey ? kept.get(keepId(source)) : null;
+  return made?.key === st?.terrainKey && !made?.shade.destroyed ? made ?? null : null;
+}
+
+// Its red into a target that shows `rect` of the scene.
+export function paintShade(renderer, target, { shade, area }, rect, clear = false) {
+  const mesh = meshOf("shade", SHADE, { uShade: texture(), uRect: vec(0, 0, 1, 1), uArea: vec(0, 0, 1, 1), uCellUv: vec(0, 0) }, PIXI.BLEND_MODES.NORMAL);
+  pass(renderer, mesh, target, { uShade: shade, uRect: rect, uArea: area, uCellUv: vec(1 / shade.width, 1 / shade.height) }, clear);
 }

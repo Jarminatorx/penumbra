@@ -1,4 +1,4 @@
-import { coverage } from "../../core/bounce/coverage.js";
+import { MIN_COVER, coverage } from "../../core/bounce/coverage.js";
 import { litCells, tintLift } from "../../core/bounce/simple.js";
 import { beamShare, lightLimit, lowestNearby, shaderAttenuation } from "../../core/bounce/tint.js";
 import { parallelLitPolygon } from "../../core/directional-geometry.js";
@@ -139,17 +139,22 @@ export function poolMask(grid, source, x, y, r) {
 }
 
 // The share of each cell a directional light lands on, from its landing area: a narrowing beam dims bit by bit.
-export const landingCells = (grid, polys) => coverage(grid, polys, litCells(grid, polys));
+// `shade`: the share that the ground keeps from each cell, or null.
+export function landingCells(grid, polys, shade = null) {
+  const cover = coverage(grid, polys, litCells(grid, polys));
+  return shade ? cover.map((v, c) => { const left = v * (1 - shade[c]); return left < MIN_COVER ? 0 : left; }) : cover;
+}
 
 // A cell is lit ground when its middle sees at least this share of the light's bulb.
 const LIT_SHARE = 0.5;
 
 // The cells of a lamp's or spotlight's hard shape that the mask service counts as lit; null for a light with no shape.
 // A softened light's hard shape runs over short walls and through a door's panels, which only its mask draws.
-export function lampLitCells(grid, source) {
+// `shade`: the share of the light that the ground keeps from each cell, or null.
+export function lampLitCells(grid, source, shade = null) {
   const hard = describeLight(source).hardShape?.points;
   if (!(hard?.length >= 6)) return null;
-  const litC = litCells(grid, [[...hard]]);
+  const inShape = litCells(grid, [[...hard]]), litC = shade ? inShape.map((v, c) => (1 - shade[c] >= LIT_SHARE ? v : 0)) : inShape;
   const lit = maskService().litTest(source);
   if (!lit) return litC;
   const { rect, cell, w } = grid;

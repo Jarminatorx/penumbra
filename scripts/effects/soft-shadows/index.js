@@ -16,6 +16,7 @@ import { diagnose, perfReading, perfReport, resetPerf } from "./diagnose.js";
 import { cancelViewRefit, scheduleViewRefit, fail, updateMask, installMaskDraws, startMaskDraws, stopMaskDraws, flushDraws, sweepHandover, releaseMask, onMaskUpdated, onMaskDrawn, onMaskReleased } from "./mask.js";
 import { applyMaskUniforms, ensureMaskShader } from "./mask-shader.js";
 import { drawBulbRings, clearRings, patchFieldOutline, clearViz, scheduleViz, clearDebugSprites, drawDebugSprite, dropDebugSprite } from "./overlays.js";
+import { dropGroundShades } from "./ground-shade.js";
 import { MASK_SERVICE } from "./service.js";
 import { FEATURE, KEY, S, setDebug, perf } from "./state.js";
 import { softVision, syncSoftVision, refitSoftVision, dropSoftVision, tokenPictureCorners, revealEyes, withVisionShapes, patchVision, clearSoftVision, reveal, visionNudge, visionInset } from "./vision.js";
@@ -139,6 +140,7 @@ function installWallHooks(host) {
     clearViz();
     cancelViewRefit();
     stopMaskDraws();
+    dropGroundShades();
     clearWallCaches();
     clearSoftVision();
     clearDebugSprites();

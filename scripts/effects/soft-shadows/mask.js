@@ -467,6 +467,7 @@ function drawMask(renderer, source) {
   }
   if (job.roofs) drawRoofs(renderer, target, job, walls => aimWedges(walls, job, 0));
   if (job.terrain) drawTerrain(renderer, target, job, source);
+  st.terrainKey = job.terrain?.key ?? null;
   st.drawnKey = job.key; st.drawnGen = st.rtGen;
   if (job.uvRect && differs(st.uvRect, job.uvRect)) { st.uvRect = job.uvRect; applyMaskUniforms(source); }
   emit(listeners.drawn, source, { texture: st.rt, rect: job.rect });
