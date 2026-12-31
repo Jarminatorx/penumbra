@@ -1,8 +1,8 @@
 // How the shadow of the ground under a far light is worked out. All lengths are px.
 //
 // For each point, S is the height that ground towards the light lifts a ray to: the most, over every distance t, of the
-// ground there less t × tan(altitude). A point lower than S is in shadow. S for 2n cells comes from S for n cells looked up
-// at two places, so ten passes reach a thousand cells. It is found for the lowest and the highest part of the light's
+// ground there less t × tan(altitude). A point lower than S is in shadow. S for 4n cells comes from S for n cells looked up
+// at four places, so five passes reach a thousand cells. It is found for the lowest and the highest part of the light's
 // disc: between the two a point sees part of the disc, which is the soft edge. The disc is cut into upright slices, each
 // with a direction of its own, so the edges along the light are soft too.
 
@@ -27,7 +27,7 @@ export function discSlices(altitude, size, most) {
   return slices;
 }
 
-// The part of the scene the ground can shade, as cells, and the passes its longest shadow takes.
+// The part of the scene the ground can shade, as cells, and passes: its longest shadow is 2^passes cells.
 // field: { x0, y0, cell, cols, rows }; rise: how far its top stands over its lowest shaded ground; toLight: a unit vector;
 // scene: [x, y, w, h].
 export function shadowArea(field, rise, toLight, slices, scene, maxCells, maxSide) {

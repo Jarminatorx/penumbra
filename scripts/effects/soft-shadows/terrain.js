@@ -1,5 +1,5 @@
 import { discSlices, shadowArea } from "../../core/terrain/plan.js";
-import { DOUBLE, FIRST, GATHER, GROUND, SHADE, SMOOTH } from "../../core/terrain/shaders.js";
+import { FIRST, GATHER, GROUND, MOST_TILES, REACH, SHADE, SMOOTH } from "../../core/terrain/shaders.js";
 import { later } from "../../host/frame/schedule.js";
 import { dropTarget, halfFloatTargets, sizedTarget } from "../../host/render/gpu.js";
 import { gridSize, pxPerUnit } from "../../host/scene/canvas.js";
@@ -68,10 +68,22 @@ function dropGone() {
   for (const [id, { shade }] of kept) if (!here.has(id) && !id.startsWith("preview:")) { dropTarget(shade); kept.delete(id); }
 }
 
-function meshOf(name, { vert, frag }, uniforms, blend = null) {
+// Corners for every tile; a mesh draws as many as it is asked to.
+function tileQuads() {
+  const pos = [], tile = [], index = [];
+  for (let i = 0; i < MOST_TILES; i++) {
+    pos.push(0, 0, 1, 0, 1, 1, 0, 1);
+    tile.push(i, i, i, i);
+    index.push(...[0, 1, 2, 0, 2, 3].map(n => 4 * i + n));
+  }
+  return new PIXI.Geometry().addAttribute("aPos", new Float32Array(pos), 2).addAttribute("aTile", new Float32Array(tile), 1).addIndex(new Uint16Array(index));
+}
+
+const quadOf = () => new PIXI.Geometry().addAttribute("aPos", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
+
+function meshOf(name, { vert, frag }, uniforms, blend = null, geometry = quadOf) {
   if (meshes[name]) return meshes[name];
-  const quad = new PIXI.Geometry().addAttribute("aPos", new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2).addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
-  const mesh = makeMesh(quad, PIXI.Shader.from(vert, frag, { uSize: new Float32Array(2), ...uniforms }), blend ?? PIXI.BLEND_MODES.NORMAL);
+  const mesh = makeMesh(geometry(), PIXI.Shader.from(vert, frag, { uSize: new Float32Array(2), ...uniforms }), blend ?? PIXI.BLEND_MODES.NORMAL);
   mesh.state.blend = blend !== null;
   return meshes[name] = mesh;
 }
@@ -89,20 +101,29 @@ function floatType(renderer) {
   return renderer.gl.getExtension("OES_texture_float_linear") ? PIXI.TYPES.FLOAT : PIXI.TYPES.HALF_FLOAT;
 }
 
-const floatTarget = (renderer, rt, { cols, rows }) => sizedTarget(rt, cols, rows, { type: floatType(renderer), scaleMode: PIXI.SCALE_MODES.LINEAR });
+const floatTarget = (renderer, rt, { cols, rows }, type = floatType(renderer)) => sizedTarget(rt, cols, rows, { type, scaleMode: PIXI.SCALE_MODES.LINEAR });
 
-function benchFor(renderer, area, rough) {
-  bench ??= {};
-  bench.ground = floatTarget(renderer, bench.ground, area);
-  for (const name of ["near", "far"]) bench[name] = floatTarget(renderer, bench[name], rough);
+// How a light's slices are laid out: { cell, cols, rows (of a tile), passes, across, down, tiles, type }. A narrow disc's
+// few slices are worked out a pair at a time, as finely as the ground. A wide one has many, and its shadows are blurred: all
+// at once, on cells twice as wide or more, in half floats. Each point still compares its own fine height with S, so cliffs
+// stay sharp.
+const FINE_SLICES = 8, SHEET_TEXELS = 3.2e6;
+function layoutOf(renderer, area, slices) {
+  const passes = Math.ceil(area.passes / 2);
+  if (slices.length <= FINE_SLICES) return { ...area, passes, across: 1, down: 1, tiles: 1, type: floatType(renderer) };
+  const tiles = slices.length / 2, across = Math.ceil(Math.sqrt(tiles)), down = Math.ceil(tiles / across);
+  const wider = Math.max(2, Math.sqrt(area.cols * area.rows * tiles / SHEET_TEXELS));
+  return {
+    cell: area.cell * wider, cols: Math.ceil(area.cols / wider), rows: Math.ceil(area.rows / wider),
+    passes: Math.max(1, Math.ceil((area.passes - Math.log2(wider)) / 2)), across, down, tiles, type: PIXI.TYPES.HALF_FLOAT
+  };
 }
 
-// A wide disc is cut into many slices, and S for them is worked out on cells twice as wide: its shadows are blurred, and
-// each point still compares its own fine height with S, so cliffs stay sharp.
-const FINE_SLICES = 8;
-function roughen(area, slices) {
-  if (slices.length <= FINE_SLICES) return area;
-  return { ...area, cell: area.cell * 2, cols: Math.ceil(area.cols / 2), rows: Math.ceil(area.rows / 2), passes: Math.max(1, area.passes - 1) };
+function benchFor(renderer, area, layout) {
+  bench ??= {};
+  bench.ground = floatTarget(renderer, bench.ground, area);
+  const sheet = { cols: layout.cols * layout.across, rows: layout.rows * layout.down };
+  for (const name of ["near", "far"]) bench[name] = floatTarget(renderer, bench[name], sheet, layout.type);
 }
 
 function fieldTexture(field) {
@@ -133,36 +154,50 @@ function drawGround(renderer, field, area, k) {
   dropTarget(spare);
 }
 
-// S for a pair of slices, in bench.near.
-function spread(renderer, toLight, area, rough, pair) {
-  const { cell, passes } = rough, angle = Math.atan2(toLight[1], toLight[0]), across = cell / (area.cols * area.cell), down = cell / (area.rows * area.cell);
-  const steps = pair.flatMap(({ turn }) => [Math.cos(angle + turn) * across, Math.sin(angle + turn) * down]);
-  const each = { uStepUv: vec(...steps), uDrop: vec(...pair.flatMap(({ low, high }) => [low * cell, high * cell])) };
-  pass(renderer, meshOf("first", FIRST, { uGround: texture(), uStepUv: vec(0, 0, 0, 0), uDrop: vec(0, 0, 0, 0) }), bench.near, { uGround: bench.ground, ...each });
-  const double = meshOf("double", DOUBLE, { uS: texture(), uStepUv: vec(0, 0, 0, 0), uDrop: vec(0, 0, 0, 0), uReach: 1 });
+const many = size => new Float32Array(MOST_TILES * size);
+const tiled = (...uniforms) => Object.assign({ uTiles: vec(1, 1), uStepUv: many(4), uDrop: many(4) }, ...uniforms);
+
+// S for some of the slices, two to a tile, in bench.near.
+function spread(renderer, toLight, area, layout, slices) {
+  const { cell, passes } = layout, angle = Math.atan2(toLight[1], toLight[0]), across = cell / (area.cols * area.cell), down = cell / (area.rows * area.cell);
+  const uStepUv = many(4), uDrop = many(4);
+  slices.forEach(({ turn, low, high }, i) => {
+    uStepUv.set([Math.cos(angle + turn) * across, Math.sin(angle + turn) * down], 2 * i);
+    uDrop.set([low * cell, high * cell], 2 * i);
+  });
+  const each = { uTiles: vec(layout.across, layout.down), uStepUv, uDrop };
+  const first = meshOf("first", FIRST, tiled({ uGround: texture() }), null, tileQuads);
+  const reach = meshOf("reach", REACH, tiled({ uS: texture(), uInset: vec(0, 0), uReach: 1 }), null, tileQuads);
+  first.size = reach.size = 6 * layout.tiles;
+  pass(renderer, first, bench.near, { uGround: bench.ground, ...each });
   for (let i = 0; i < passes; i++) {
-    pass(renderer, double, bench.far, { uS: bench.near, uReach: 2 ** i, ...each });
+    pass(renderer, reach, bench.far, { uS: bench.near, uReach: 4 ** i, uInset: insetOf(layout), ...each });
     [bench.near, bench.far] = [bench.far, bench.near];
   }
 }
+
+const insetOf = ({ cols, rows }) => vec(0.5 / cols, 0.5 / rows);
 
 function workOut(renderer, terrain, old) {
   const { field, toLight, altitude, size } = terrain, k = pxPerUnit();
   const slices = discSlices(altitude, size, terrain.slices);
   const area = shadowArea(field, (field.max - knownOf(field).low) * k, toLight, slices, terrain.scene, terrain.cells, MAX_SIDE);
-  const rough = roughen(area, slices);
-  benchFor(renderer, area, rough);
+  const layout = layoutOf(renderer, area, slices), rise = Math.tan(altitude * Math.PI / 180) * area.cell;
+  benchFor(renderer, area, layout);
   drawGround(renderer, field, area, k);
   const shade = sizedTarget(old, area.cols, area.rows, { type: PIXI.TYPES.HALF_FLOAT, scaleMode: PIXI.SCALE_MODES.LINEAR });
   shade.baseTexture.clearColor = [0, 0, 0, 0];
-  const gather = meshOf("gather", GATHER, { uGround: texture(), uS: texture(), uWeight: vec(0, 0), uGive: 0, uSlope: 0, uCellUv: vec(0, 0), uLight: vec(0, 0, 1), uSpan: 1 }, PIXI.BLEND_MODES.ADD);
-  const rise = Math.tan(altitude * Math.PI / 180) * area.cell;
-  for (let i = 0; i < slices.length; i += 2) {
-    const pair = slices.slice(i, i + 2);
-    spread(renderer, toLight, area, rough, pair);
+  const gather = meshOf("gather", GATHER, {
+    uGround: texture(), uS: texture(), uTiles: vec(1, 1), uInset: vec(0, 0), uCount: 1, uWeight: many(2),
+    uGive: 0, uSlope: 0, uCellUv: vec(0, 0), uLight: vec(0, 0, 1), uSpan: 1
+  }, PIXI.BLEND_MODES.ADD);
+  for (let i = 0; i < slices.length; i += 2 * layout.tiles) {
+    const some = slices.slice(i, i + 2 * layout.tiles), uWeight = many(2);
+    uWeight.set(some.map(({ weight }) => weight));
+    spread(renderer, toLight, area, layout, some);
     pass(renderer, gather, shade, {
-      uGround: bench.ground, uS: bench.near, uWeight: vec(pair[0].weight, pair[1].weight), uGive: GIVE * field.tolerance * k,
-      uSlope: i ? 0 : 1, uCellUv: vec(1 / area.cols, 1 / area.rows), uLight: vec(...toLight, rise),
+      uGround: bench.ground, uS: bench.near, uTiles: vec(layout.across, layout.down), uInset: insetOf(layout), uCount: layout.tiles, uWeight,
+      uGive: GIVE * field.tolerance * k, uSlope: i ? 0 : 1, uCellUv: vec(1 / area.cols, 1 / area.rows), uLight: vec(...toLight, rise),
       uSpan: Math.max(1, gridSize() * SLOPE_SQUARES / area.cell)
     }, i === 0);
   }

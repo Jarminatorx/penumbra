@@ -51,32 +51,64 @@ void main() {
   fragColor = vec4(sum / total, 0.0, 0.0, 1.0);
 }` };
 
-// S of the first cell: the low and high slope of two slices.
-export const FIRST = { vert: VERT, frag: `${HEAD}
+// The slices are worked out side by side, as tiles of one texture with two slices in each.
+export const MOST_TILES = 16;
+const TILES = `#version 300 es
+precision highp float;
+in vec2 aPos;
+in float aTile;
+uniform mat3 projectionMatrix;
+uniform vec2 uSize;
+uniform vec2 uTiles;                  // tiles across and down
+uniform vec4 uStepUv[${MOST_TILES}];  // one cell towards each slice's light, in a tile's uv
+uniform vec4 uDrop[${MOST_TILES}];    // how far a ray falls in a cell: low and high slope of each slice
+out vec2 vUv;
+flat out vec2 vTile;
+flat out vec4 vStep;
+flat out vec4 vDrop;
+void main() {
+  int i = int(aTile + 0.5);
+  vUv = aPos; vStep = uStepUv[i]; vDrop = uDrop[i];
+  vTile = vec2(mod(aTile, uTiles.x), floor(aTile / uTiles.x));
+  gl_Position = vec4((projectionMatrix * vec3((vTile + aPos) / uTiles * uSize, 1.0)).xy, 0.0, 1.0);
+}`;
+const IN_TILE = `flat in vec2 vTile;
+flat in vec4 vStep;
+flat in vec4 vDrop;
+`;
+
+// S of the first cell.
+export const FIRST = { vert: TILES, frag: `${HEAD}${IN_TILE}
 uniform sampler2D uGround;
-uniform vec4 uStepUv;      // one cell towards each slice's light, in uv
-uniform vec4 uDrop;        // how far a ray falls in a cell: low and high slope of each slice
 void main() {
-  float a = texture(uGround, vUv + uStepUv.xy).r, b = texture(uGround, vUv + uStepUv.zw).r;
-  fragColor = vec4(a, a, b, b) - uDrop;
+  float a = texture(uGround, vUv + vStep.xy).r, b = texture(uGround, vUv + vStep.zw).r;
+  fragColor = vec4(a, a, b, b) - vDrop;
 }` };
 
-export const DOUBLE = { vert: VERT, frag: `${HEAD}
+// Four times as far as S reaches so far.
+export const REACH = { vert: TILES, frag: `${HEAD}${IN_TILE}
 uniform sampler2D uS;
-uniform vec4 uStepUv;
-uniform vec4 uDrop;
+uniform vec2 uTiles;
+uniform vec2 uInset;       // half a texel in a tile's uv: a tile must not read its neighbour
 uniform float uReach;      // the cells S holds so far
+vec4 look(vec2 uv) { return texture(uS, (vTile + clamp(uv, uInset, 1.0 - uInset)) / uTiles); }
 void main() {
-  vec4 near = texture(uS, vUv);
-  vec4 far = vec4(texture(uS, vUv + uStepUv.xy * uReach).rg, texture(uS, vUv + uStepUv.zw * uReach).ba);
-  fragColor = max(near, far - uDrop * uReach);
+  vec4 most = look(vUv);
+  for (int j = 1; j <= 3; j++) {
+    float r = uReach * float(j);
+    most = max(most, vec4(look(vUv + vStep.xy * r).rg, look(vUv + vStep.zw * r).ba) - vDrop * r);
+  }
+  fragColor = most;
 }` };
 
-// Red: the share of the disc two slices hide. Green: how much darker the slope is than level ground, with uSlope 1.
+// Red: the share of the disc these slices hide. Green: how much darker the slope is than level ground, with uSlope 1.
 export const GATHER = { vert: VERT, frag: `${HEAD}
 uniform sampler2D uGround;
 uniform sampler2D uS;
-uniform vec2 uWeight;
+uniform vec2 uTiles;
+uniform vec2 uInset;
+uniform int uCount;
+uniform vec2 uWeight[${MOST_TILES}];
 uniform float uGive;       // px of height over which a point falls into shadow, however near what shades it
 uniform float uSlope;
 uniform vec2 uCellUv;
@@ -93,15 +125,18 @@ float hidden(vec2 s, float h) {
   return high <= 0.0 ? 1.0 : low / (low + high);
 }
 void main() {
-  float h = texture(uGround, vUv).r;
-  vec4 s = texture(uS, vUv);
-  float dark = 0.0;
+  float h = texture(uGround, vUv).r, dark = 0.0, hid = 0.0;
   if (uSlope > 0.5) {
-    float mid = texture(uGround, vUv).r;
-    vec2 g = vec2(slopeOf(mid, vec2(uSpan * uCellUv.x, 0.0)), slopeOf(mid, vec2(0.0, uSpan * uCellUv.y))) / uSpan;
+    vec2 g = vec2(slopeOf(h, vec2(uSpan * uCellUv.x, 0.0)), slopeOf(h, vec2(0.0, uSpan * uCellUv.y))) / uSpan;
     dark = clamp(dot(g, uLight.xy) / uLight.z, 0.0, 1.0);
   }
-  fragColor = vec4(hidden(s.rg, h) * uWeight.x + hidden(s.ba, h) * uWeight.y, dark, 0.0, 0.0);
+  vec2 uv = clamp(vUv, uInset, 1.0 - uInset);
+  int across = int(uTiles.x);
+  for (int i = 0; i < uCount; i++) {
+    vec4 s = texture(uS, (vec2(float(i % across), float(i / across)) + uv) / uTiles);
+    hid += hidden(s.rg, h) * uWeight[i].x + hidden(s.ba, h) * uWeight[i].y;
+  }
+  fragColor = vec4(hid, dark, 0.0, 0.0);
 }` };
 
 // Into a light's mask: the ground's shade over what the mask holds, softened by a cell, so that the cells of a round
