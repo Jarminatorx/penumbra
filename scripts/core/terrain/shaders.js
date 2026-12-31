@@ -51,6 +51,36 @@ void main() {
   fragColor = vec4(sum / total, 0.0, 0.0, 1.0);
 }` };
 
+// Green: the ground with its cliffs' edges rounded, for S. The square cells along a sharp edge would each cast a streak of
+// their own, which crawls as the light turns.
+export const ROUND = { vert: VERT, frag: `${HEAD}
+uniform sampler2D uGround;
+const float WIDE = 1.8;    // the bell curve's width in cells
+void main() {
+  ivec2 c = ivec2(gl_FragCoord.xy), last = textureSize(uGround, 0) - 1;
+  float own = texelFetch(uGround, c, 0).r, sum = 0.0, total = 0.0, low = own, high = own, jump = 0.0;
+  for (int j = -4; j <= 4; j++) {
+    float before = own;
+    for (int i = -4; i <= 4; i++) {
+      float h = texelFetch(uGround, clamp(c + ivec2(i, j), ivec2(0), last), 0).r, w = exp(-0.5 * float(i * i + j * j) / (WIDE * WIDE));
+      sum += w * h; total += w;
+      low = min(low, h); high = max(high, h);
+      jump = max(jump, abs(h - texelFetch(uGround, clamp(c + ivec2(i, j + 1), ivec2(0), last), 0).r));
+      if (i > -4) jump = max(jump, abs(h - before));
+      before = h;
+    }
+  }
+  float range = high - low, g = sum / total;
+  if (range > 0.0) {
+    // Raised near the top, for the bell curve alone would lower a cliff's lip: the top would darken and the shadow shorten.
+    float up = (g - low) / range, left = 1.0 - up;
+    g += range * (left - left * left * left);
+    // A slope has no step that stands out.
+    g = mix(own, g, smoothstep(0.3, 0.5, jump / range));
+  }
+  fragColor = vec4(own, g, 0.0, 1.0);
+}` };
+
 // The slices are worked out side by side, as tiles of one texture with two slices in each.
 export const MOST_TILES = 16;
 const TILES = `#version 300 es
@@ -81,7 +111,7 @@ flat in vec4 vDrop;
 export const FIRST = { vert: TILES, frag: `${HEAD}${IN_TILE}
 uniform sampler2D uGround;
 void main() {
-  float a = texture(uGround, vUv + vStep.xy).r, b = texture(uGround, vUv + vStep.zw).r;
+  float a = texture(uGround, vUv + vStep.xy).g, b = texture(uGround, vUv + vStep.zw).g;
   fragColor = vec4(a, a, b, b) - vDrop;
 }` };
 
@@ -125,9 +155,10 @@ float hidden(vec2 s, float h) {
   return high <= 0.0 ? 1.0 : low / (low + high);
 }
 void main() {
-  float h = texture(uGround, vUv).r, dark = 0.0, hid = 0.0;
+  vec2 both = texture(uGround, vUv).rg;
+  float h = both.g, dark = 0.0, hid = 0.0;
   if (uSlope > 0.5) {
-    vec2 g = vec2(slopeOf(h, vec2(uSpan * uCellUv.x, 0.0)), slopeOf(h, vec2(0.0, uSpan * uCellUv.y))) / uSpan;
+    vec2 g = vec2(slopeOf(both.r, vec2(uSpan * uCellUv.x, 0.0)), slopeOf(both.r, vec2(0.0, uSpan * uCellUv.y))) / uSpan;
     dark = clamp(dot(g, uLight.xy) / uLight.z, 0.0, 1.0);
   }
   vec2 uv = clamp(vUv, uInset, 1.0 - uInset);

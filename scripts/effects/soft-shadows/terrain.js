@@ -1,5 +1,5 @@
 import { discSlices, shadowArea } from "../../core/terrain/plan.js";
-import { FIRST, GATHER, GROUND, MOST_TILES, REACH, SHADE, SMOOTH } from "../../core/terrain/shaders.js";
+import { FIRST, GATHER, GROUND, MOST_TILES, REACH, ROUND, SHADE, SMOOTH } from "../../core/terrain/shaders.js";
 import { later } from "../../host/frame/schedule.js";
 import { dropTarget, halfFloatTargets, sizedTarget } from "../../host/render/gpu.js";
 import { gridSize, pxPerUnit } from "../../host/scene/canvas.js";
@@ -151,6 +151,9 @@ function drawGround(renderer, field, area, k) {
     pass(renderer, smooth, spare, { uGround: bench.ground, uApart: apart, uStep: SMOOTH_STEP * field.tolerance * k });
     [bench.ground, spare] = [spare, bench.ground];
   }
+  const round = meshOf("round", ROUND, { uGround: texture() });
+  pass(renderer, round, spare, { uGround: bench.ground });
+  [bench.ground, spare] = [spare, bench.ground];
   dropTarget(spare);
 }
 
