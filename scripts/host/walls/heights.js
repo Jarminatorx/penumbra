@@ -1,4 +1,5 @@
 import { wallDocumentOf } from "../scene/canvas.js";
+import { groundAt, groundOf } from "../scene/terrain.js";
 
 // Asked for at each call: Wall Profile attaches its api at init, and Penumbra may load first.
 const wallProfile = () => game.modules.get("wall-profile").api;
@@ -76,15 +77,23 @@ export function floorElevation(doc) {
 
 // z is the bulb's elevation and floor is where its shadows fall, in elevation units; a token's bulb sits at its top.
 // z is null for a bulb at or below its floor: walls then count as full height.
+// A lamp stands on the ground: over a heightmap its z, floor and elev are raised by how far the ground there is over the
+// level's floor. A token's elevation is already its place on the map.
 export function lightHeights(source) {
   // The document first (what the sheet shows), then the source's data.
   const doc = source.object?.document;
-  const elev = Number(doc?.documentName === "AmbientLight" ? doc.elevation : (source.data?.elevation ?? source.elevation ?? 0)) || 0;
+  const own = Number(doc?.documentName === "AmbientLight" ? doc.elevation : (source.data?.elevation ?? source.elevation ?? 0)) || 0;
   const tokenDoc = doc?.documentName === "Token" ? doc : null;
   const levelBase = floorOf(source.level ?? null);
-  const floor = tokenDoc ? Number(tokenDoc.elevation ?? elev) || 0 : Math.min(elev, levelBase);
+  const raised = doc?.documentName === "AmbientLight" && own >= levelBase ? raisedAt(source, levelBase) : 0, elev = own + raised;
+  const floor = tokenDoc ? Number(tokenDoc.elevation ?? elev) || 0 : Math.min(own, levelBase) + raised;
   const height = tokenDoc ? tokenHeight(tokenDoc) : null;
   const z = tokenDoc ? floor + height : elev;
   const on = z > floor;
-  return { z: on ? z : null, floor, elev, isToken: !!tokenDoc, tokenHeight: height, levelBase, on };
+  return { z: on ? z : null, floor, elev, isToken: !!tokenDoc, tokenHeight: height, levelBase, raised, on };
+}
+
+function raisedAt(source, levelBase) {
+  const ground = groundOf(source.level);
+  return ground ? groundAt(ground, source.data.x, source.data.y) - levelBase : 0;
 }

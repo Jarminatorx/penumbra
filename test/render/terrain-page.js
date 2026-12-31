@@ -7,6 +7,7 @@ export async function setUp(field, { level = 5, scene }) {
   const app = new PIXI.Application({ width: 16, height: 16 }), gl = app.renderer.gl;
   window.canvas = { app, ready: true, level: null, dimensions: { size: 100, distance: 5, distancePixels: 20 }, effects: { lightSources: new Map() }, scene: { grid: { distance: 5, size: 100 } } };
   const terrain = await pageImport("http://t/scripts/effects/soft-shadows/terrain.js");
+  const { groundAt } = await pageImport("http://t/scripts/host/scene/terrain.js");
   const { pxPerUnit } = await pageImport("http://t/scripts/host/scene/canvas.js");
   const { sizedTarget } = await pageImport("http://t/scripts/host/render/gpu.js");
   const FAR = 1e5, tan = deg => Math.tan(deg * Math.PI / 180), k = pxPerUnit();
@@ -16,7 +17,9 @@ export async function setUp(field, { level = 5, scene }) {
   // lamp: { x, y, elevation, bulb (px), token }, in place of toLight, altitude and size.
   const jobOf = ({ lamp, toLight, altitude, size, rect, lit = rect }, source) => {
     if (lamp) {
-      const heights = { z: lamp.elevation > 0 ? lamp.elevation : null, floor: 0, elev: lamp.elevation, levelBase: 0, isToken: Boolean(lamp.token) };
+      // As host/walls/heights.js gives them: a lamp stands on the ground.
+      const raised = lamp.token || lamp.elevation < 0 ? 0 : groundAt(field, lamp.x, lamp.y), elev = lamp.elevation + raised;
+      const heights = { z: lamp.elevation > 0 ? elev : null, floor: raised, elev, levelBase: 0, raised, isToken: Boolean(lamp.token) };
       return terrain.terrainFor(source, { rect: lit, heights }, { x: lamp.x, y: lamp.y, r: lamp.bulb, z: 0, floor: 0 });
     }
     const a = toLight * Math.PI / 180, floor = field.floor * k;

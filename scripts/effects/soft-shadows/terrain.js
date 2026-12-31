@@ -4,7 +4,7 @@ import { later } from "../../host/frame/schedule.js";
 import { dropTarget, halfFloatTargets, sizedTarget } from "../../host/render/gpu.js";
 import { gridSize, pxPerUnit } from "../../host/scene/canvas.js";
 import { lightSources } from "../../host/scene/lights.js";
-import { terrainOf } from "../../host/scene/terrain.js";
+import { fieldId, groundAt, terrainOf } from "../../host/scene/terrain.js";
 import { quality } from "../../host/settings/quality.js";
 import { makeMesh } from "./walls.js";
 
@@ -22,12 +22,11 @@ const SMOOTH_CELLS = 8, SLOPE_CELLS = 8;
 // How far off a slope a point may lie and still be smoothed, in the picture's tolerance: a cliff a few times as high stays sharp.
 const SMOOTH_STEP = 1.5;
 
-// Field → { id, low }: a name for the mask's key, and its lowest ground.
-const known = new WeakMap();
-let fields = 0;
-function knownOf(field) {
-  if (!known.has(field)) known.set(field, { id: ++fields, low: field.h.reduce((low, h) => Math.min(low, h), field.floor) });
-  return known.get(field);
+// Field → its lowest ground.
+const lows = new WeakMap();
+function lowOf(field) {
+  if (!lows.has(field)) lows.set(field, field.h.reduce((low, h) => Math.min(low, h), field.floor));
+  return lows.get(field);
 }
 
 // What a mask job needs of the ground, or null. bulb.dir is a far light's rays.
@@ -40,26 +39,21 @@ export function terrainFor(source, spec, bulb) {
 function farJob(field, spec, bulb, cells, slices) {
   const [x, y, distance] = bulb.dir, altitude = Math.atan2(bulb.z - bulb.floor, distance) * 180 / Math.PI, size = Math.atan2(bulb.r, distance) * 180 / Math.PI;
   const scene = spec.fullRect ?? spec.rect;
-  const key = [knownOf(field).id, x.toFixed(5), y.toFixed(5), altitude.toFixed(3), size.toFixed(3), cells, slices, scene.join(",")].join("|");
+  const key = [fieldId(field), x.toFixed(5), y.toFixed(5), altitude.toFixed(3), size.toFixed(3), cells, slices, scene.join(",")].join("|");
   return { key, field, toLight: [x, y], altitude, size, cells, slices, scene };
 }
 
-function groundAt({ x0, y0, cell, cols, rows, h, floor }, x, y) {
-  const i = Math.floor((x - x0) / cell), j = Math.floor((y - y0) / cell);
-  return i < 0 || j < 0 || i >= cols || j >= rows ? floor : h[j * cols + i];
-}
-
-// A lamp or spotlight stands on the ground: its elevation counts from there. A token's light is already where it is on the map.
+// heights (host/walls/heights.js) already has a lamp standing on the ground.
 // Neither shines from lower than a square over the ground, for from the ground itself every bump would throw a long shadow.
 // Null for a light under the ground, as in a cave.
 function lampJob(field, { heights, rect }, bulb, cells, slices) {
   const [x, y, w, h] = rect, k = pxPerUnit(), ground = groundAt(field, bulb.x, bulb.y);
   if (x > field.x0 + field.cols * field.cell || y > field.y0 + field.rows * field.cell || x + w < field.x0 || y + h < field.y0) return null;
-  const { isToken, floor, elev, levelBase } = heights;
-  if (isToken ? heights.z < ground - field.tolerance : elev < levelBase) return null;
-  const z = Math.max(ground * k + gridSize(), (isToken ? heights.z ?? floor : ground + elev - levelBase) * k);
+  const { isToken, floor, elev, levelBase, raised } = heights;
+  if (isToken ? heights.z < ground - field.tolerance : elev - raised < levelBase) return null;
+  const z = Math.max(ground * k + gridSize(), (isToken ? heights.z ?? floor : elev) * k);
   const lamp = [bulb.x, bulb.y, z, bulb.r];
-  return { key: ["lamp", knownOf(field).id, lamp.map(v => v.toFixed(1)), rect.map(v => v.toFixed(1)), cells, slices].join("|"), field, lamp, rect, cells, slices };
+  return { key: ["lamp", fieldId(field), lamp.map(v => v.toFixed(1)), rect.map(v => v.toFixed(1)), cells, slices].join("|"), field, lamp, rect, cells, slices };
 }
 
 // Source → { key, shade, area }: a light's shade, kept for its rebuilt copy by source id.
@@ -158,7 +152,7 @@ function fieldTexture(field) {
 // Kept while lights turn and move over the same ground: one for far lights, one for lamps.
 const MOST_GROUNDS = 2;
 function groundFor(renderer, field, area, k) {
-  const key = [knownOf(field).id, area.x0, area.y0, area.cell, area.cols, area.rows, k].join("|");
+  const key = [fieldId(field), area.x0, area.y0, area.cell, area.cols, area.rows, k].join("|");
   bench ??= { grounds: new Map() };
   if (bench.grounds.has(key)) return bench.grounds.get(key);
   if (bench.grounds.size >= MOST_GROUNDS) {
@@ -213,7 +207,7 @@ const insetOf = ({ cols, rows }) => vec(0.5 / cols, 0.5 / rows);
 function farShade(renderer, terrain, old) {
   const { field, toLight, altitude, size } = terrain, k = pxPerUnit();
   const slices = discSlices(altitude, size, terrain.slices);
-  const area = shadowArea(field, (field.max - knownOf(field).low) * k, toLight, slices, terrain.scene, terrain.cells, MAX_SIDE);
+  const area = shadowArea(field, (field.max - lowOf(field)) * k, toLight, slices, terrain.scene, terrain.cells, MAX_SIDE);
   const layout = layoutOf(renderer, area, slices), rise = Math.tan(altitude * Math.PI / 180) * area.cell;
   const ground = groundFor(renderer, field, area, k);
   benchFor(renderer, area, layout);

@@ -3,7 +3,9 @@ import { spanCover } from "../../core/span-cover.js";
 import { buildBuffers, FILL_FRAG, FILL_VERT, MAX_CONTAINING, WEDGE_FRAG, WEDGE_VERT } from "../../core/soft-shadows/mask-meshes.js";
 import { FINITE_STEPS } from "../../core/soft-shadows/geometry.js";
 import { buildWallGraph, splitAtCrossings } from "../../core/soft-shadows/wall-graph.js";
-import { pxPerUnit } from "../../host/scene/canvas.js";
+import { spanOnGround } from "../../core/terrain/wall-spans.js";
+import { gridSize, pxPerUnit } from "../../host/scene/canvas.js";
+import { fieldId, groundAt, groundOf } from "../../host/scene/terrain.js";
 import { edgeBounds } from "../../host/walls/heights.js";
 import { isDynamicEdge } from "../../host/walls/edge-clock.js";
 import { occluders, isSceneBound } from "../../host/walls/occluders.js";
@@ -20,6 +22,20 @@ function heightRules(heights, keep) {
   const on = heights?.z != null;
   return { floor: heights?.floor ?? 0, lightEdges: on ? "all" : "standing", heights: on, cover: on ? { z: heights.z, keep } : null };
 }
+
+// Over a heightmap, each wall's shadow lands on the ground behind it. { key, spanOf }, or null on level ground and for a
+// light with no height; key names all that spans depend on beside the walls. spec gives the light's place.
+const BESIDE_SQUARES = 0.25;
+export function groundRules(level, heights, { x, y }) {
+  const field = heights?.z != null ? groundOf(level) : null;
+  if (!field) return null;
+  const light = { x, y, z: heights.z, floor: heights.floor }, how = { beside: BESIDE_SQUARES * gridSize(), slack: field.tolerance };
+  const ground = (px, py) => groundAt(field, px, py);
+  return { key: `${fieldId(field)},${Math.round(x)},${Math.round(y)}`, spanOf: w => spanOnGround(w, light, ground, how) };
+}
+
+// With ground rules, which walls count is for spanOf to say: any below the bulb may stand on lower ground.
+const anyBelow = z => ({ floor: -Infinity, cover: { z, keep: "any" } });
 
 // The edges that shadow this light and their origin: Foundry's sweep, plus walls that only partly block it.
 // Wall Profile drops walls outside the source's elevation from Foundry's sweep, yet they still cast a finite shadow on the floor.
@@ -45,7 +61,9 @@ export function lightEdges(source, heights, spec) {
   if (on) {
     const key = e => e.id ?? `${e.a.x},${e.a.y},${e.b.x},${e.b.y}`;
     const have = new Set(edges.map(key));
-    low += add(candidates.filter(e => !have.has(key(e))), { bounds: "inner", cover: { z: heights.z, keep: "partial" } });
+    const missed = candidates.filter(e => !have.has(key(e)));
+    // Foundry sweeps from the elevation in the light's window, which counts from the ground: it may miss any wall there.
+    low += add(missed, groundOf(source.level) ? { bounds: "inner", ...anyBelow(heights.z) } : { bounds: "inner", cover: { z: heights.z, keep: "partial" } });
   }
   // Foundry's sweep leaves out walls exactly in line with the light; the bulb has width, so they still cast a soft shadow.
   const swept = new Set(edges), sweptIds = new Set(edges.map(e => e.id).filter(id => id != null));
@@ -68,11 +86,17 @@ export function inLineWith(e, x, y, tol = 0.5) {
 
 // Edges become graph segments: weight 1 full, 0.5 limited; tops and bottoms in px give finite shadows.
 // Level edges take a rougher filter: proximity walls block, distance walls pass.
-export function edgesToSegments(edges, from, heights, skipBounds = false, level) {
+export function edgesToSegments(edges, from, heights, skipBounds = false, level, ground = null) {
   const k = pxPerUnit(), on = heights?.z != null, swept = from === "polygon";
   const walls = occluders(edges, {
     level, chosenBy: swept ? "sweep" : "level", senses: swept ? "any" : "light",
-    bounds: skipBounds ? "none" : "inner", ...heightRules(heights, "any")
+    bounds: skipBounds ? "none" : "inner", ...heightRules(heights, "any"), ...(ground ? anyBelow(heights.z) : {})
+  });
+  if (ground) return walls.flatMap(w => {
+    const span = ground.spanOf(w);
+    if (!span) return [];
+    for (const end in span) span[end] *= k;
+    return [{ ax: w.ax, ay: w.ay, bx: w.bx, by: w.by, weight: w.limited ? 0.5 : 1, oneWay: w.oneWay, ...span }];
   });
   return walls.map(w => {
     const partial = on && spanCover(w, heights.floor, heights.z) === "partial";
@@ -198,7 +222,9 @@ function roomSegments(source, heights, spec) {
   const poly = (source[KEY]?.hardShape ?? source.shape)?.edges;
   const known = !spec.hull && poly?.values ? new Set([...poly.values()].map(e => e.id).filter(id => id != null)) : null;
   // Only a wall that stops light completely closes a room: Normal, two-way, from the floor to the bulb.
-  const walls = occluders(level.values(), { level: source.level, senses: "normal", oneWay: "drop", ...heightRules(heights, "full") });
+  const ground = groundRules(source.level, heights, spec), rules = { level: source.level, senses: "normal", oneWay: "drop", ...heightRules(heights, "full") };
+  const isWhole = span => span && span.topA === Infinity && span.botA === -Infinity;
+  const walls = ground ? occluders(level.values(), { ...rules, ...anyBelow(heights.z) }).filter(w => isWhole(ground.spanOf(w))) : occluders(level.values(), rules);
   const segs = [], ignored = [];
   const now = performance.now();
   for (const w of walls) {

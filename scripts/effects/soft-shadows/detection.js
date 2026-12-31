@@ -3,7 +3,9 @@ import { circle, fromPath, polygonArea, positive, toPath } from "../../core/poly
 import { errorOnce } from "../../core/report.js";
 import { litShare } from "../../core/soft-shadows/geometry.js";
 import { roofOver } from "../../core/soft-shadows/roofs.js";
+import { heightOnGround } from "../../core/terrain/wall-spans.js";
 import { pxPerUnit, gridSize } from "../../host/scene/canvas.js";
+import { groundAt, groundOf } from "../../host/scene/terrain.js";
 import { sourceRadius, lightSources } from "../../host/scene/lights.js";
 import { describeLight, descriptorOf } from "../../light/descriptor.js";
 import { shapeLike } from "../../light/shape/polygon.js";
@@ -36,12 +38,19 @@ export function lowWallHides(test, x, y, passed) {
 // Below this share of its bulb in view, a point counts as shadowed for the rules.
 const SHADOW_SHARE = 0.02;
 
+// A bulb with no height is said to hang this high or higher.
+const SKY = 1e29;
+
 // The share of its bulb a point sees, 0 to 1, from the parts the mask is drawn from; null for a light with no mask.
 // z is an elevation in scene units; without it the point sits on the light's floor.
 export function litTest(src) {
   const st = src?.[KEY];
   if (!st?.on || !st.maskParts) return null;
-  const parts = st.maskParts, k = pxPerUnit(), test = (x, y, z) => litShare(parts, x, y, Number.isFinite(z) ? z * k : undefined);
+  const parts = st.maskParts, k = pxPerUnit(), ground = groundOf(src.level);
+  const { z: bulb, floor } = parts.light, over = ground && bulb < SKY;
+  // The walls' shadows are worked out as over the light's own floor (core/terrain/wall-spans.js), and so are eyes.
+  const eye = (x, y, z) => (over ? heightOnGround(z * k, groundAt(ground, x, y) * k, { z: bulb, floor }) : z * k);
+  const test = (x, y, z) => litShare(parts, x, y, Number.isFinite(z) ? eye(x, y, z) : undefined);
   // The floor its light reaches through roofs' holes, past the walls that bound its hard shape.
   test.patches = parts.roofs?.patches ?? [];
   test.reaches = (x, y) => !!st.wideShape?.contains(x, y);

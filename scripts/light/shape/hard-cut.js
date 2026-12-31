@@ -58,7 +58,8 @@ export function cutHardShape(source) {
   const level = source.level?.edges ?? canvas.edges;
   if (!level?.values) return 0;
   const r = sourceRadius(source);
-  const floor = describeLight(source).floor ?? lightHeights(source).floor ?? 0;
+  const own = describeLight(source).floor, heights = lightHeights(source);
+  const floor = own === null || own === undefined ? heights.floor ?? 0 : own + (heights.raised ?? 0);
   const { x, y } = source.data;
   const blockers = heightBlockers(level.values(), { floor, x, y, range: r });
   if (!blockers.length) return 0;

@@ -8,7 +8,7 @@ import { maskService } from "./shape/mask-service.js";
 function bulbElevation(light, heights) {
   if (light.direction) return null;
   if (light.floor === null) return heights.z;
-  return heights.elev > light.floor ? heights.elev : null;
+  return heights.elev > light.floor + heights.raised ? heights.elev : null;
 }
 
 // What another module needs to cast its own shadow from a light. x, y, radius and bulb.px are scene px; z and floor are elevations.
@@ -22,7 +22,7 @@ export function readLight(source) {
     x: source.data.x,
     y: source.data.y,
     z: bulbElevation(light, heights),
-    floor: light.floor ?? heights.floor,
+    floor: light.floor === null ? heights.floor : light.floor + heights.raised,
     radius: sourceRadius(source),
     direction: light.direction && { toLight: light.direction.toLight, altitude: light.direction.altitude },
     bulb: bulb && ("deg" in bulb ? { deg: Math.min(MAX_BULB_DEG, bulb.deg) } : { px: bulb.px })

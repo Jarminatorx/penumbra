@@ -16,7 +16,7 @@ import { drawTerrain, dropTerrain, terrainFor } from "./terrain.js";
 import { softSpec, texelStale, viewStale } from "./spec.js";
 import { KEY, debug, lightState, log, perf, recordTiming } from "./state.js";
 import {
-  lightEdges, edgesToSegments, edgeKey, segmentSignature, getWallCache, roomCacheFor, makeMesh, acquireDynCache, releaseDynCache
+  lightEdges, edgesToSegments, groundRules, edgeKey, segmentSignature, getWallCache, roomCacheFor, makeMesh, acquireDynCache, releaseDynCache
 } from "./walls.js";
 
 let viewTimer = null;
@@ -67,20 +67,20 @@ const getEmptyStage = () => (emptyStage ??= new PIXI.Container());
 const keepsCache = (st, staticKey) => st.staticKey === staticKey && st.cache && !st.cache.destroyed;
 
 // The cached graph serves while this light's static edges and their heights stay the same.
-function staticWalls(source, st, { from, edges }, spec) {
+function staticWalls(source, st, { from, edges }, spec, ground) {
   const heights = spec.heights;
   const staticEdges = [], dynamicEdges = [];
   const now = performance.now();
   for (const e of edges) (isDynamicEdge(e, now) ? dynamicEdges : staticEdges).push(e);
   pruneEdgeMotion(now);
-  const staticKey = `${wallEpoch()}|${from}|${heights.z}|${heights.floor}|${spec.skipBounds}|${edgeKey(staticEdges)}`;
+  const staticKey = `${wallEpoch()}|${from}|${heights.z}|${heights.floor}|${spec.skipBounds}|${ground?.key ?? ""}|${edgeKey(staticEdges)}`;
   let cache, segments;
   if (keepsCache(st, staticKey)) {
     cache = st.cache;
     segments = st.segments;
     perf.keyHits++;
   } else {
-    segments = edgesToSegments(staticEdges, from, heights, spec.skipBounds, source.level);
+    segments = edgesToSegments(staticEdges, from, heights, spec.skipBounds, source.level, ground);
     cache = getWallCache(segments);
     st.staticKey = staticKey;
     st.segments = segments;
@@ -187,8 +187,9 @@ function dynamicPart(st, spec, light, maskRect) {
 
 // The light's walls and closed rooms, with the faces its bulb stands in; finite and dynamic count segments for st.heights.
 function wallsAround(source, st, edges, spec) {
-  const { cache, segments, dynamicEdges } = staticWalls(source, st, edges, spec);
-  const dynSegments = edgesToSegments(dynamicEdges, edges.from, spec.heights, spec.skipBounds, source.level);
+  const ground = groundRules(source.level, spec.heights, spec);
+  const { cache, segments, dynamicEdges } = staticWalls(source, st, edges, spec, ground);
+  const dynSegments = edgesToSegments(dynamicEdges, edges.from, spec.heights, spec.skipBounds, source.level, ground);
   const dynSig = dynamicWalls(st, dynSegments);
   st.edgesFrom = edges.from;
   const loc = locateLight(cache.graph, spec.x, spec.y);

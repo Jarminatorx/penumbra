@@ -107,9 +107,10 @@ export const SPOT_TYPE = {
   // The mask covers only the pool, off to one side of the light's much bigger square, so its texels go where the light is.
   softSpec(source, base) {
     const doc = source.object?.document, spot = typeState(source.object, "spot");
-    const floor = SPOT_TYPE.floor(source);
-    if (floor === null) return {};
-    const z = Number(doc.elevation) || 0;
+    const own = SPOT_TYPE.floor(source);
+    if (own === null) return {};
+    // Lamp and target both stand on the ground under the lamp, as the pool's shape has it.
+    const { raised } = base.heights, floor = own + raised, z = (Number(doc.elevation) || 0) + raised;
     const out = { heights: { ...base.heights, z: z > floor ? z : null, floor, elev: z, on: z > floor } };
     const pts = spot.geom?.outerPts;
     if (pts?.length >= 3) {

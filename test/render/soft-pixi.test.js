@@ -539,6 +539,33 @@ beforeAll(async () => {
           out.hills.lowered = at(...behind);
           ground = null;
           out.hills.none = at(...behind);
+
+          // A lamp 8 ft up beside a 4 ft wall: on level ground at 0, and all of it on a plateau at 40, where Foundry
+          // sweeps past the wall. The wall's shadow then falls into a valley behind it.
+          const saved = canvas.edges;
+          const plain = heightOf => ({ x0: -1000, y0: -1000, cell: 10, cols: 200, rows: 200, floor: 0, max: 40, tolerance: 0.5, h: Float32Array.from({ length: 40000 }, (_, n) => heightOf(-995 + 10 * (n % 200))) });
+          const lampOver = (id, bottom, field, elevation = 8, missed = false) => {
+            ground = field;
+            canvas.edges = new Map([["w", { id: "w", a: { x: 50, y: -80 }, b: { x: 50, y: 80 }, light: 20, sight: 20, type: "wall", skip: missed, object: { document: { documentName: "Wall", door: 0, testBounds: { bottom, top: bottom + 4 } } } }]]);
+            Hooks.callAll("wallProfile.edgesChanged");
+            const src = new foundry.canvas.sources.PointLightSource({ sourceId: id });
+            src.object = { document: { documentName: "AmbientLight", elevation, flags: { penumbra: { shadows: { bulb: 0.04 } } }, config: {} } };
+            src.initialize({ x: 0, y: 0, bright: 300, dim: 300, walls: true, angle: 360, disabled: false });
+            src.draw(); api.flush();
+            const rt = api.maskFor(src), px = canvas.app.renderer.extract.pixels(rt);
+            const rect = api.maskRect(src), row = Math.floor(-rect[1] / rect[3] * rt.height), dark = Array.from({ length: rt.width }, (_, i) => px[(row * rt.width + i) * 4] / 255);
+            const edge = dark.findLastIndex(v => v > 0.5);
+            const out = { dark, reach: rect[0] + (edge + 1) / rt.width * rect[2] };
+            src.destroy();
+            return out;
+          };
+          out.mesa = {
+            level: lampOver("level", 0, null), flat: lampOver("flat", 0, plain(() => 0)), mesa: lampOver("mesa", 40, plain(() => 40), 8, true),
+            valley: lampOver("valley", 40, plain(x => (x < 52 ? 40 : 36))), low: lampOver("low", 36, plain(x => (x < 30 ? 40 : 36)))
+          };
+          ground = null;
+          canvas.edges = saved;
+          Hooks.callAll("wallProfile.edgesChanged");
           game.modules.get = modules;
         }
         // followView: the mask covers only what's in view (+ margin) at screen density,
@@ -1094,6 +1121,23 @@ describe("the ground under a directional light", () => {
     expect(result.hills.drawnAgain).toBe(0);
     expect(result.hills.lowered).toBeLessThan(0.05);
     expect(result.hills.none).toBeLessThan(0.05);
+  });
+});
+
+describe("a wall and a lamp on uneven ground", () => {
+  test("on a plateau they shade it as on level ground, though Foundry's sweep missed the wall", () => {
+    expect(result.mesa.level.reach).toBeGreaterThan(90);
+    expect(result.mesa.flat.dark).toEqual(result.mesa.level.dark);
+    expect(result.mesa.mesa.dark).toEqual(result.mesa.level.dark);
+  });
+  test("a shadow that falls into a valley is longer, by the ray over the wall", () => {
+    // The lamp is 8 over the plateau, the wall 4, its foot 50 px away: 100 px there, 150 px on ground 4 lower.
+    expect(Math.abs(result.mesa.level.reach - 100)).toBeLessThan(6);
+    expect(Math.abs(result.mesa.valley.reach - 150)).toBeLessThan(8);
+  });
+  test("a wall on lower ground still casts its shadow there", () => {
+    // 12 up over that ground, and 4 tall: 75 px.
+    expect(Math.abs(result.mesa.low.reach - 75)).toBeLessThan(6);
   });
 });
 

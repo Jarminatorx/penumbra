@@ -188,6 +188,7 @@ uniform float uSpan;
 uniform int uSpots;
 uniform int uMost;         // steps on the way to the bulb
 const float STEP = 1.25;       // cells
+const float SHEER = 4.0;
 const float LOWEST = 0.5;      // a lamp shades slopes as if it stood at least this steep: a low one would blacken every bump
 ${SLOPE_OF}
 void main() {
@@ -213,7 +214,12 @@ void main() {
     hid += half_ * clamp((most - uLamp.z + up) / (2.0 * up), 0.0, 1.0);
     total += half_;
   }
-  fragColor = vec4(hid / total, dark, 0.0, 1.0);
+  // A lamp below the plane of the ground here lights none of it, nor, below its top, the sheer face of a cliff: from above
+  // the face is a line, and would show as a bright one.
+  float own = max(both.r, h), top = own;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) top = max(top, texture(uGround, uv + vec2(i, j) * uCellUv).r);
+  float over = uLamp.z - (top - own > SHEER * uGive ? top : own + dot(g, to) * far), soft = max(uLamp.w, 2.0 * uGive);
+  fragColor = vec4(max(hid / total, clamp(-over / soft, 0.0, 1.0)), dark, 0.0, 1.0);
 }` };
 
 // Into a light's mask: the ground's shade over what the mask holds, softened by a cell, so that the cells of a round
