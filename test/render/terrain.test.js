@@ -45,6 +45,9 @@ beforeAll(async () => {
       out.again = draw({ ...VIEWS.low, ...whole });
       out.fade = draw({ toLight: 90, altitude: 25, size: 19, rect: [400, 220, 150, 1], w: 150, h: 1 });
       out.overWalls = draw({ ...VIEWS.low, ...whole, mask: [0.5, 0.25, 0] });
+      // A ramp of 1 in 8 whose steps of grey are 13 cells wide, as on a large map.
+      const wide = { ...field, h: Float32Array.from(h, (_, n) => Math.round((n % COLS + 0.5) * CELL / 8 / k / 0.4) * 0.4), max: 8 };
+      out.wideSteps = (await setUp(wide, { scene: SCENE })).draw({ toLight: 0, altitude: 9, size: 1, ...whole });
       return out;
     }, { h, CELL, COLS, ROWS, SCENE, VIEWS });
   } finally { await browser.close(); }
@@ -64,7 +67,8 @@ for (const name of ["low", "wide", "sharp"]) test(`the block's shadow matches ra
     if (e > 0.35) off++;
   }
   expect(shown[name].error).toBe(0);
-  expect(sum / n).toBeLessThan(0.012);
+  // Part of this is the ramp's lowest ledge, smoothed as a slope for it is lower than the picture's tolerance.
+  expect(sum / n).toBeLessThan(0.013);
   expect(off / n).toBeLessThan(0.01);
 });
 
@@ -81,6 +85,11 @@ describe("slopes", () => {
   test("a slope drawn in steps of grey is shaded evenly", () => {
     expect(Math.max(...along()) - Math.min(...along())).toBeLessThan(0.15);
   });
+});
+
+test("a slope is shaded evenly where its steps of grey are many cells wide", () => {
+  const along = Array.from({ length: 120 }, (_, i) => at(shown.wideSteps, 200 + 5 * i, 450));
+  expect(Math.max(...along) - Math.min(...along)).toBeLessThan(0.15);
 });
 
 test("the top of a cliff stays lit to its edge on the side away from the light", () => {

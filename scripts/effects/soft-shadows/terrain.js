@@ -2,7 +2,7 @@ import { discSlices, shadowArea } from "../../core/terrain/plan.js";
 import { FIRST, GATHER, GROUND, MOST_TILES, REACH, ROUND, SHADE, SMOOTH } from "../../core/terrain/shaders.js";
 import { later } from "../../host/frame/schedule.js";
 import { dropTarget, halfFloatTargets, sizedTarget } from "../../host/render/gpu.js";
-import { gridSize, pxPerUnit } from "../../host/scene/canvas.js";
+import { pxPerUnit } from "../../host/scene/canvas.js";
 import { lightSources } from "../../host/scene/lights.js";
 import { terrainOf } from "../../host/scene/terrain.js";
 import { quality } from "../../host/settings/quality.js";
@@ -16,8 +16,9 @@ const IDLE_MS = 2000;
 // The share of the picture's tolerance that a point falls into shadow over. Light that skims a slope would otherwise turn
 // what is left of the staircase of greys into specks.
 const GIVE = 0.5;
-// How far apart neighbours lie, in squares, in the last smoothing pass, and how far each way a slope is measured.
-const SMOOTH_SQUARES = 0.125, SLOPE_SQUARES = 0.125;
+// How far apart neighbours lie, in cells, in the last smoothing pass, and how far each way a slope is measured. Not in
+// squares: the same picture over a larger scene has wider steps, and wider cells.
+const SMOOTH_CELLS = 8, SLOPE_CELLS = 8;
 // How far off a slope a point may lie and still be smoothed, in the picture's tolerance: a cliff a few times as high stays sharp.
 const SMOOTH_STEP = 1.5;
 
@@ -145,9 +146,9 @@ function drawGround(renderer, field, area, k) {
     uField: fieldTexture(field), uFieldAt: vec((field.x0 - area.x0) / field.cell, (field.y0 - area.y0) / field.cell, area.cell / field.cell),
     uFieldSize: vec(field.cols, field.rows), uFloor: field.floor, uScale: k
   });
-  const smooth = meshOf("smooth", SMOOTH, { uGround: texture(), uApart: 1, uStep: 1 }), widest = gridSize() * SMOOTH_SQUARES / area.cell;
+  const smooth = meshOf("smooth", SMOOTH, { uGround: texture(), uApart: 1, uStep: 1 });
   let spare = floatTarget(renderer, null, area);
-  for (let apart = 1; apart === 1 || apart <= widest; apart *= 2) {
+  for (let apart = 1; apart <= SMOOTH_CELLS; apart *= 2) {
     pass(renderer, smooth, spare, { uGround: bench.ground, uApart: apart, uStep: SMOOTH_STEP * field.tolerance * k });
     [bench.ground, spare] = [spare, bench.ground];
   }
@@ -201,7 +202,7 @@ function workOut(renderer, terrain, old) {
     pass(renderer, gather, shade, {
       uGround: bench.ground, uS: bench.near, uTiles: vec(layout.across, layout.down), uInset: insetOf(layout), uCount: layout.tiles, uWeight,
       uGive: GIVE * field.tolerance * k, uSlope: i ? 0 : 1, uCellUv: vec(1 / area.cols, 1 / area.rows), uLight: vec(...toLight, rise),
-      uSpan: Math.max(1, gridSize() * SLOPE_SQUARES / area.cell)
+      uSpan: SLOPE_CELLS
     }, i === 0);
   }
   return { key: terrain.key, shade, area: vec(area.x0, area.y0, area.cols * area.cell, area.rows * area.cell) };
