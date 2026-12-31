@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.13.3
 - **Bulb blur works on gobos of lights that reach far.** The blur was as wide as the bulb whatever the light's size, so in a big light's picture it was too thin to see. Now it widens with distance. Small lights blur a little more than before; the Bulb blur slider turns it down.
 - **A gobo's blur follows Bulb Size as you change it.**
 - **A spotlight's icon turns with its beam** in Scan, Search and Pendulum too, as it did with a sweep.
