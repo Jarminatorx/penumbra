@@ -185,7 +185,8 @@ uniform vec3 uNearAtlas;   // the atlas's texels (w, h) and tiles per row
 // Nearness blended from the four cells round this point, only those of this area (z: its index + 1, mod 255) that
 // can be reached from the point's own cell without crossing a wall (0.51.4: per area; 0.51.6: per side of a wall).
 vec4 nearTexel(vec2 c) {
-  float tile = vFlags.w, col = mod(tile, uNearAtlas.z), row = floor(tile / uNearAtlas.z);
+  // Whole-number maths: some graphics cards put 3.0 / 3.0 just under 1, which read the wrong light's tile.
+  float tile = floor(vFlags.w + 0.5), row = floor((tile + 0.5) / uNearAtlas.z), col = tile - row * uNearAtlas.z;
   return texture2D(uNear, (clamp(c, vec2(0.0), uNearSize - 1.0) + vec2(col, row) * uNearSize + 0.5) / uNearAtlas.xy);
 }
 // 1 if a point (d: the cell's middle minus the point, in cells) is on the same side of the cell's wall line as its

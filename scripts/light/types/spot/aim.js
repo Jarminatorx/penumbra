@@ -48,16 +48,23 @@ export function swept(doc, target, sweep) {
   return { ...target, x: doc.x + dx * c - dy * s, y: doc.y + dx * s + dy * c };
 }
 
-// A source's beam config, target position and pool geometry (px); `reason` explains a missing pool.
-export function computeSpot(doc) {
-  const cfg = beamConfig(doc);
+// Where a source's lamp is and what it points at now, its motions included; null without a target.
+export function aimNow(doc, cfg = spotFlags(doc)) {
   const at = targetPosition(cfg.targetId);
-  if (!at) return { cfg, target: null, geom: null, reason: "noTarget" };
+  if (!at) return null;
   // The lamp swings (pendulum); the aim turns (scan) and wanders (search).
   const off = lampOffset(doc);
   const lamp = { x: doc.x + off.x, y: doc.y + off.y };
   const turned = cfg.sweep ? swept(lamp, at, cfg.sweep) : at;
-  const target = aimFor(doc, turned, lamp.x, lamp.y);
+  return { lamp, target: aimFor(doc, turned, lamp.x, lamp.y) };
+}
+
+// A source's beam config, target position and pool geometry (px); `reason` explains a missing pool.
+export function computeSpot(doc) {
+  const cfg = beamConfig(doc);
+  const aim = aimNow(doc, cfg);
+  if (!aim) return { cfg, target: null, geom: null, reason: "noTarget" };
+  const { lamp, target } = aim;
   const k = pxPerUnit();
   const geom = spotGeometry({
     lx: lamp.x, ly: lamp.y, lz: (Number(doc.elevation) || 0) * k,

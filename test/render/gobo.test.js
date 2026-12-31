@@ -23,10 +23,16 @@ describe("bulb blur and core", () => {
   // 0.53.0: sharp out to the core, then blurred towards the edge, reaching Bulb blur × the bulb there.
   const one = lampBlur({ px: 50 }, 600, 600, 150, 1), half = lampBlur({ px: 50 }, 600, 600, 150, 0.5), five = lampBlur({ px: 250 }, 600, 600, 150, 1);
   test("bulb blur: edge blur by the bulb and Bulb blur, core a share of the radius", () => {
-    expect(Math.abs(one[0] - GOBO_BULB_SHARE * 100 / 600)).toBeLessThan(1e-9);
+    // 600 px out at 100 px a square: one and a half times BULB_THROW's four squares.
+    expect(Math.abs(one[0] - GOBO_BULB_SHARE * 1.5 * 100 / 600)).toBeLessThan(1e-9);
     expect(one[1]).toBe(0.25);
     expect(Math.abs(half[0] / one[0] - 0.5), "×0.5").toBeLessThan(1e-9);
     expect(Math.abs(five[0] / one[0] - 5), "×5").toBeLessThan(1e-9);
+  });
+  test("bulb blur: a light that reaches far blurs its picture as much as a smaller one; a short one never less than the bulb", () => {
+    const far = lampBlur({ px: 50 }, 3400, 3400, 0, 1, 100), near = lampBlur({ px: 50 }, 200, 200, 0, 1, 100);
+    expect(Math.abs(far[0] - one[0])).toBeLessThan(1e-9);
+    expect(Math.abs(near[0] - GOBO_BULB_SHARE * 100 / 200)).toBeLessThan(1e-9);
   });
   test("bulb blur: sharp in the core, blurrier outwards; no bulb or 0×, none; a core past the edge, none; no core, blurry from the light", () => {
     expect(lampBlurAt(one, 0)).toBe(0);

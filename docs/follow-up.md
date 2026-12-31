@@ -85,7 +85,6 @@ The second baseline run is a repeat: its first try could not start Foundry and m
 
 The review's design findings are Part 4 of `docs/architecture.md`. These need your word. Each has my recommendation, and the pass goes on by it unless you say otherwise.
 
-32. **A spotlight's icon ignores its motion.** The icon's turn and grab cone come from the document's position and sweep alone, so they stay still while a pendulum, scan or search moves the beam. Should the icon turn with the beam? Recommendation: yes. This is a behaviour note once ruled.
 33. **A directional light's altitude is clamped four ways.** The light uses 45° where none is set; its tooltip shows 0. The clamps are 1 to 89, 1 to 90 and 0 to 90 at different readers. Recommendation: one normaliser, 1 to 89 with 45 as the default, used by every reader.
 34. **Shadow Darkness is the constant 1.** `lightConfig().darkness` is always 1 and still travels through five files, two shaders and the mask service. Recommendation: remove it; the shaders' output is the same at 1, and the render tests check that.
 37. **Changes to diagnosis you may notice.** `api.softShadows.diagnose(light)` reports the count of walls as `wallCount` and the wall report as `walls`; before, the report overwrote the count. It no longer redraws the light's mask as a side effect. Volumetrics' watch reports a failure once a session where it logged every second.

@@ -29,7 +29,7 @@ export function fadeShare(source, radius) {
 // Sharp out to the core, then blurred by the bulb towards the light's edge; the blur reads the mipmaps.
 function lampImage(cfg, mip, slide, source, spanPx, radiusPx, doc = null) {
   const bulb = maskService().bulbOf(source);
-  const B = lampBlur(bulb, radiusPx, spanPx, coreRadius(source, doc ?? source?.object?.document, cfg), cfg.bulbBlur);
+  const B = lampBlur(bulb, radiusPx, spanPx, coreRadius(source, doc ?? source?.object?.document, cfg), cfg.bulbBlur, gridSize());
   return { image: preparedOf(cfg, mip || B[0] > 0, slide, source), bulb: B };
 }
 // 1 when the texture's own wrap already does what Tile says.

@@ -56,10 +56,13 @@ export function slideToFloor(persp, x, y) {
 
 // The share of the bulb's width the image's box blur takes: a box blur reads wider than a penumbra of the same width.
 export const GOBO_BULB_SHARE = 0.7;
+// As from a slide in front of the lamp, the blur widens with the throw: this many squares out it is as wide as the bulb.
+// A fixed width would be lost in the picture of a light that reaches far.
+export const BULB_THROW = 4;
 // The bulb's blur [W, c]: W is the blur at the light's edge in image widths, c the sharp core as 0–1 of the radius.
-export function lampBlur(bulb, radiusPx, spanPx, corePx = 0, mult = 1) {
+export function lampBlur(bulb, radiusPx, spanPx, corePx = 0, mult = 1, squarePx = 100) {
   if (!bulb?.px || !(radiusPx > 0) || !(spanPx > 0) || !(mult > 0)) return [0, 0];
-  return [mult * GOBO_BULB_SHARE * 2 * bulb.px / spanPx, Math.min(1, Math.max(0, (corePx || 0) / radiusPx))];
+  return [mult * GOBO_BULB_SHARE * 2 * bulb.px * Math.max(1, radiusPx / (BULB_THROW * squarePx)) / spanPx, Math.min(1, Math.max(0, (corePx || 0) / radiusPx))];
 }
 // The blur (image widths) at d (0–1 of the radius) for lampBlur's [W, c]: the shader's ramp.
 export function lampBlurAt([W, c], d) {

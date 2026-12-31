@@ -63,7 +63,8 @@ function installGobos(host) {
   }, NO_GOBO);
   // A flag change alone skips the light's re-initialization, so its gobo uniforms are written again here.
   host.onLightEvent("updateAmbientLight", "gobo.settings", (doc, changes) => {
-    if (flagChanged(changes, FLAGS.gobo)) refreshGobo(doc);
+    // Its blur follows the bulb, a setting of the light's shadows.
+    if (flagChanged(changes, FLAGS.gobo) || flagChanged(changes, FLAGS.shadows)) refreshGobo(doc);
   });
   host.on("renderAmbientLightConfig", app => {
     try { prepareGobo(app.document?.object); }

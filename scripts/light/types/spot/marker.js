@@ -1,8 +1,8 @@
 import { errorOnce } from "../../../core/report.js";
 import { gridSize } from "../../../host/scene/canvas.js";
 import { peelLight, placeIcon, removeIcon } from "../../marker/control-icon.js";
-import { swept, targetPosition } from "./aim.js";
-import { isTarget, spotFlags } from "./flags.js";
+import { aimNow } from "./aim.js";
+import { isTarget } from "./flags.js";
 
 // A pie slice: its tip at (x, y), its far side an arc; `half` is in radians.
 export function beamPoints(x, y, angle, len, half, steps = 12) {
@@ -28,9 +28,8 @@ export function peelAmbientLight(light) {
           .moveTo(cx, cy - r * 1.3).lineTo(cx, cy - r * 0.35).moveTo(cx, cy + r * 0.35).lineTo(cx, cy + r * 1.3);
       };
     } else {
-      const t0 = targetPosition(spotFlags(doc).targetId), sw = spotFlags(doc).sweep;
-      const t = t0 && sw ? swept(doc, t0, sw) : t0;
-      const dx = t ? t.x - doc.x : 0, dy = t ? t.y - doc.y : 0, d = Math.hypot(dx, dy);
+      const aim = aimNow(doc);
+      const dx = aim ? aim.target.x - aim.lamp.x : 0, dy = aim ? aim.target.y - aim.lamp.y : 0, d = Math.hypot(dx, dy);
       // The whole cone grabs the light, with a little slack: the icon's cone is about 0.85 grid long and 0.7 wide at its end.
       if (d >= g * 0.05) beamGrab = beamPoints(doc.x, doc.y, Math.atan2(dy, dx), g * 1.05, Math.atan2(0.42, 0.85));
       // The cone is the light's icon; the marker draws nothing and keeps the grab.
