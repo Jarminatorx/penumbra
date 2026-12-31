@@ -43,6 +43,7 @@ beforeAll(async () => {
       const { draw, k } = await setUp(field, { scene: SCENE }), whole = { rect: SCENE, w: 240, h: 180 }, out = { k };
       for (const [name, view] of Object.entries(VIEWS)) out[name] = draw({ ...view, ...whole });
       out.again = draw({ ...VIEWS.low, ...whole });
+      out.fade = draw({ toLight: 90, altitude: 25, size: 19, rect: [400, 220, 150, 1], w: 150, h: 1 });
       out.overWalls = draw({ ...VIEWS.low, ...whole, mask: [0.5, 0.25, 0] });
       return out;
     }, { h, CELL, COLS, ROWS, SCENE, VIEWS });
@@ -86,6 +87,15 @@ test("the top of a cliff stays lit to its edge on the side away from the light",
   // The light is in the west; the block's top ends at x = 600.
   for (const x of [560, 580, 588]) expect(at(shown.west, x, 450)).toBeLessThan(0.05);
   expect(at(shown.west, 612, 450)).toBeGreaterThan(0.95);
+});
+
+test("the side of a wide light's shadow fades without steps", () => {
+  // A px a texel across one side of the block's shadow. In steps, dark would come in bursts with nothing between them.
+  const { dark } = shown.fade, gained = dark.slice(12).map((v, i) => v - dark[i]);
+  const from = dark.findIndex(v => v > 0.15), to = dark.findIndex(v => v > 0.7);
+  expect(to - from).toBeGreaterThan(30);
+  const ripple = Math.max(...gained.slice(from, to - 12)) / Math.max(1e-3, Math.min(...gained.slice(from, to - 12)));
+  expect(ripple).toBeLessThan(3);
 });
 
 test("a light that turns away and back draws the same shade", () => {
